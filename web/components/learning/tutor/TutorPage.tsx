@@ -30,7 +30,7 @@ import type { Assessment, Recommendation, Submission } from './types'
 import * as api from './requests'
 import s from './Tutor.module.css'
 
-const labels = { dismiss: '收起提示', method: '学习方式' }
+const labels = { dismiss: '收起提示', method: '学习方式', outside: '这道题超出了当前年级' }
 
 const panels = [
   { id: 'learn', label: '学一学', icon: BookOpen },
@@ -98,6 +98,7 @@ function TutorWorkspace({
   const [view, setView] = useState<View>(practice ? 'practice' : 'learn')
   const [tool, setTool] = useState<Tool | null>(null)
   const [qid, setQid] = useState<number | null>(null)
+  const [outside, setOutside] = useState<{ topic: string; id: number } | null>(null)
   const [assessment, setAssessment] = useState<Assessment | null>(null)
   const scroller = useRef<HTMLElement>(null)
   const discuss = useRef<() => void>(null)
@@ -192,6 +193,7 @@ function TutorWorkspace({
   }
 
   function openTool(next: Tool | null) {
+    setOutside(null)
     setNotice('')
     setError('')
     setTool(next)
@@ -230,6 +232,27 @@ function TutorWorkspace({
       setSnapshot(fresh)
       selectQuestion(firstExercise(fresh))
       switchView('learn', fresh.current.name)
+    })
+  }
+
+  function studyOutsideGrade() {
+    if (!outside) return
+    const { topic, id } = outside
+    void run(async () => {
+      const fresh = await api.createCourse('高三总复习，先练' + topic)
+      // A successful change is durable even if a concurrent paper edit or a
+      // failed follow-up request prevents opening this particular question.
+      setSnapshot(fresh)
+      setOutside(null)
+      selectQuestion(firstExercise(fresh))
+      switchView('learn', fresh.current.name)
+      const state = fresh.current.name === topic ? fresh : await api.getCourse(topic)
+      if (!state.profile || !(state as Course).questions.some(q => q.id === id)) {
+        throw new Error('学习地图已更新，这道题的标签有变化，请回到「我的试卷」重新选择。')
+      }
+      setSnapshot(state)
+      selectQuestion(id)
+      switchView('practice', topic, id)
     })
   }
 
@@ -475,7 +498,7 @@ function TutorWorkspace({
                 busy={busy}
                 onClose={() => openTool(null)}
               >
-                {alert}
+                {!outside && alert}
                 {tool === 'map' && (
                   <TopicRail state={course} busy={busy} onPick={name => pick(name)} />
                 )}
@@ -518,11 +541,46 @@ function TutorWorkspace({
                     onPractice={(tags, id) => {
                       const first = tags.find(tag => course.topics.some(t => t.name === tag))
                       if (first) pick(first, 'practice', id)
-                      else
-                        setError('这道题不在当前年级的范围内。切换到高三总复习可以查看全部知识点。')
+                      else if (tags.length && course.profile.grade !== '高三') {
+                        setError('')
+                        setNotice('')
+                        setOutside({ topic: tags[0], id })
+                      } else setError('暂时找不到这道题的知识点，请更新学习地图后重试。')
                     }}
                   />
                 )}
+              </StudyModal>
+            )}
+            {outside && tool === 'papers' && (
+              <StudyModal title={labels.outside} busy={busy} onClose={() => openTool('papers')}>
+                <div className={s.stack}>
+                  {alert}
+                  <p>
+                    {'「' +
+                      outside.topic +
+                      '」不在' +
+                      course.profile.grade +
+                      '的学习地图中。切换到高三总复习后会更新学习目标和 Obsidian 地图。原有的笔记、掌握度和作答记录都会保留。'}
+                  </p>
+                  <div className={s.buttonRow}>
+                    <button
+                      type="button"
+                      className={s.secondary}
+                      disabled={busy}
+                      onClick={() => openTool('papers')}
+                    >
+                      {'留在当前课程'}
+                    </button>
+                    <button
+                      type="button"
+                      className={s.primary}
+                      disabled={busy}
+                      onClick={studyOutsideGrade}
+                    >
+                      {busy ? '正在更新学习地图…' : '切换到高三总复习并练这道题'}
+                    </button>
+                  </div>
+                </div>
               </StudyModal>
             )}
           </>

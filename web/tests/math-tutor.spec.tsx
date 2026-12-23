@@ -281,6 +281,57 @@ it('searches a chapter and routes from a paper to the matching question', async 
   expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
 })
 
+function freshman(): Course {
+  const other = { ...first, name: '函数单调性' }
+  return {
+    ...example(),
+    profile: { grade: '高一', goal: '高一' },
+    topics: [other],
+    current: { ...other, lesson, note: '', page: null },
+    questions: [],
+  }
+}
+
+it('waits for confirmation to switch grade and opens the requested paper question', async () => {
+  state = freshman()
+  const review = { ...example(), profile: { grade: '高三', goal: '高三总复习，先练等差数列' } }
+  vi.mocked(api.createCourse).mockResolvedValue(review)
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('我的试卷')
+  await screen.findByText('练这道题')
+  click('练这道题')
+  expect(screen.getByText(/「等差数列」不在高一的学习地图中/)).toBeVisible()
+  click('留在当前课程')
+  expect(screen.getByText('练这道题')).toBeVisible()
+  expect(api.createCourse).not.toHaveBeenCalled()
+  click('练这道题')
+  click('切换到高三总复习并练这道题')
+  expect(await screen.findByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(api.createCourse).toHaveBeenCalledExactlyOnceWith(review.profile.goal)
+  const params = new URLSearchParams(location.search)
+  expect(params.get('topic')).toBe('等差数列')
+  expect(params.get('question')).toBe('9')
+  expect(params.get('dt_workspace')).toBe('class')
+})
+
+it('keeps the selected paper open when the course switch fails', async () => {
+  state = freshman()
+  vi.mocked(api.createCourse).mockRejectedValue(new Error('课程暂时无法切换'))
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('我的试卷')
+  await screen.findByText('练这道题')
+  click('练这道题')
+  click('切换到高三总复习并练这道题')
+  expect(await screen.findByText('课程暂时无法切换')).toBeVisible()
+  click('留在当前课程')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByText('练这道题')).toBeVisible()
+  expect(new URLSearchParams(location.search).has('question')).toBe(false)
+})
+
 it('opens the exact exercise named by an Obsidian mistake link and clears it on navigation', async () => {
   window.history.replaceState(
     null,
