@@ -447,6 +447,22 @@ def test_tampered_manifest_never_reads_external_paths(tmp_path):
         vault.zip_vault(tmp_path)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows byte-range locks")
+@pytest.mark.parametrize("initial", [b"", b"\0"])
+def test_first_export_locks_even_an_empty_file_without_a_racing_write(tmp_path, initial):
+    import msvcrt
+
+    path = tmp_path / vault._LOCK
+    path.write_bytes(initial)
+    with vault.exclusive_lock(path):
+        with path.open("r+b") as other, pytest.raises(OSError):
+            msvcrt.locking(other.fileno(), msvcrt.LK_NBLCK, 1)
+    with path.open("r+b") as other:
+        msvcrt.locking(other.fileno(), msvcrt.LK_NBLCK, 1)
+        msvcrt.locking(other.fileno(), msvcrt.LK_UNLCK, 1)
+    assert path.read_bytes() == initial
+
+
 def test_integrity_during_concurrent_exports(tmp_path):
     with ThreadPoolExecutor(3) as pool:
         results = list(
