@@ -36,7 +36,7 @@ def _plain(text: str) -> str:
     return re.sub(r"([\\*_\[\]!\x60])", r"\\\1", html.escape(" ".join(text.split()), quote=False))
 
 
-def _link(url: str, name: str = "", practice: bool = False) -> str:
+def _link(url: str, name: str = "", practice: bool = False, question: int | None = None) -> str:
     parts = urlsplit(url)
     if (
         parts.scheme not in {"https", "http"}
@@ -48,12 +48,14 @@ def _link(url: str, name: str = "", practice: bool = False) -> str:
     pairs = [
         (k, v)
         for k, v in parse_qsl(parts.query, keep_blank_values=True)
-        if k not in {"topic", "practice"}
+        if k not in {"topic", "practice", "question"}
     ]
     if name:
         pairs.append(("topic", name))
     if practice:
         pairs.append(("practice", "1"))
+    if question is not None:
+        pairs.append(("question", str(question)))
     return urlunsplit(
         (
             parts.scheme,
@@ -85,7 +87,62 @@ def _practice(topic: dict, url: str) -> str:
     return f"[练一练 · {topic['count']} 题]({_link(url, topic['name'], True)})"
 
 
-def _topic_page(topic: dict, chapter_link: str, neighbors: list[str], url: str) -> str:
+def _excerpt(value: str, limit: int) -> str:
+    """One line of inert text for uploaded titles and generated feedback."""
+    text = "".join(c for c in " ".join(value.split()) if c.isprintable())
+    if len(text) > limit:
+        text = text[:limit].rstrip() + "…"
+    # Bare domains and protocol handlers may become links even after a
+    # Markdown engine decodes entities. Use fullwidth separators for them.
+    text = re.sub(r"(?<!\d)\.|\.(?!\d)", "．", text.replace(":", "：").replace("@", "＠"))
+    return re.sub(r"[&<>\\*_\[\]!\x60#|^~$%=+./{}-]", lambda m: f"&#{ord(m[0])};", text)
+
+
+def _mistake_line(item: dict, url: str, *, show_topic: bool) -> str:
+    name = item["topic"]
+    link = _link(url, name, practice=True, question=item["id"])
+    title = _excerpt(item["title"], 64) or "回到原题"
+    summary = _excerpt(item["feedback"], 100)
+    topic = f"{_wiki(name)}　·　" if show_topic else ""
+    line = f"- {topic}[{title}]({link})　·　失分 {item['misses']} 次"
+    return line + (f"\n  - {summary}" if summary else "")
+
+
+def _mistake_sections(overview: list[str], profile: dict, topics: list[dict], url: str) -> dict:
+    """Use the store's recency order. The per-topic limit is independent of the map."""
+    active = {topic["name"] for topic in topics}
+    recent = []
+    pending = defaultdict(list)
+    for item in profile.get("mistakes") or ():
+        if (
+            type(item.get("id")) is not int
+            or not item["id"]
+            or item.get("topic") not in active
+            or type(item.get("misses")) is not int
+            or item["misses"] < 1
+        ):
+            continue
+        if len(recent) < 10:
+            recent.append(item)
+        name = item["topic"]
+        if not item["corrected"] and len(pending[name]) < 3:
+            pending[name].append(_mistake_line(item, url, show_topic=False))
+    if recent:
+        overview.append("## 错题回顾")
+        for corrected, heading in ((False, "待订正"), (True, "已订正")):
+            lines = [
+                _mistake_line(item, url, show_topic=True)
+                for item in recent
+                if item["corrected"] == corrected
+            ]
+            if lines:
+                overview.append(f"### {heading}\n\n" + "\n".join(lines))
+    return pending
+
+
+def _topic_page(
+    topic: dict, chapter_link: str, neighbors: list[str], url: str, pending: list[str]
+) -> str:
     name = topic["name"]
     card = topic["lesson"]
     intro = _frontmatter(
@@ -113,6 +170,8 @@ def _topic_page(topic: dict, chapter_link: str, neighbors: list[str], url: str) 
             sections.append(f"> [!{kind}] {title}\n> {_plain(card[key])}")
     if neighbors:
         sections.append("相邻知识点　" + "　·　".join(neighbors))
+    if pending:
+        sections.append("## 错题回顾\n\n### 待订正\n\n" + "\n".join(pending))
     sections.append(
         "> [!tip] 在下方「我的补充」中记录思路。回到 DeepTutor 读取笔记即可同步这一节。"
     )
@@ -191,6 +250,7 @@ def study_pages(profile: dict, topics: list[dict], app_url: str) -> dict[str, st
         overview.extend(
             f"- {_wiki(t['name'])}　{_progress(t)}　·　{_practice(t, app_url)}" for t in review
         )
+    pending = _mistake_sections(overview, profile, topics, app_url)
     overview.append(
         "> [!tip] 使用方法\n"
         "> 在「知识点」页末记录自己的方法，再从 DeepTutor 读取笔记。"
@@ -214,7 +274,9 @@ def study_pages(profile: dict, topics: list[dict], app_url: str) -> dict[str, st
             name = topic["name"]
             lines.append(f"- {_wiki(name)}　{_progress(topic)}　·　{_practice(topic, app_url)}")
             neighbors = [_wiki(items[j]["name"]) for j in (i - 1, i + 1) if 0 <= j < len(items)]
-            files[f"知识点/{name}.md"] = _topic_page(topic, chapter_link, neighbors, app_url)
+            files[f"知识点/{name}.md"] = _topic_page(
+                topic, chapter_link, neighbors, app_url, pending[name]
+            )
         files[ref + ".md"] = "\n\n".join(lines) + "\n"
     files[ENTRY] = "\n\n".join(overview) + "\n"
     files[CANVAS] = _canvas(books)

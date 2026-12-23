@@ -52,6 +52,7 @@ export function TutorPage() {
     <TutorWorkspace
       key={params.get('dt_workspace') ?? params.get('workspace') ?? ''}
       start={params.get('topic') ?? ''}
+      question={params.get('question')}
       practice={params.get('practice') === '1'}
     />
   )
@@ -70,7 +71,25 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : '连接失败，请重试。'
 }
 
-function TutorWorkspace({ start, practice }: { start: string; practice: boolean }) {
+function writeLink(next: View, topic: string | undefined, id: number | null) {
+  const url = new URL(window.location.href)
+  if (topic) url.searchParams.set('topic', topic)
+  if (next === 'practice') url.searchParams.set('practice', '1')
+  else url.searchParams.delete('practice')
+  if (next === 'practice' && id !== null) url.searchParams.set('question', String(id))
+  else url.searchParams.delete('question')
+  window.history.replaceState(null, '', url.toString())
+}
+
+function TutorWorkspace({
+  start,
+  practice,
+  question,
+}: {
+  start: string
+  practice: boolean
+  question: string | null
+}) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -84,6 +103,7 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
   const discuss = useRef<() => void>(null)
   const lock = useRef(false)
   const initial = useRef(start)
+  const requested = useRef(practice ? question : null)
   const pending = useRef<{ key: string; file?: File | null; id: string } | null>(null)
   const course = snapshot?.profile ? (snapshot as Course) : null
 
@@ -98,7 +118,16 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
         ])
         if (!signal.aborted) {
           setSnapshot(result)
-          if (result.profile) setQid(firstExercise(result as Course))
+          if (result.profile) {
+            const fresh = result as Course
+            const target = fresh.questions.find(q => String(q.id) === requested.current)
+            setQid(target?.id ?? firstExercise(fresh))
+            if (requested.current !== null && !target) {
+              setView('learn')
+              setError('这个链接里的题目已不在当前题库或知识点中，请重新选题。')
+              writeLink('learn', fresh.current.name, null)
+            }
+          }
         }
       } catch (reason) {
         if (signal.aborted) return
@@ -106,7 +135,12 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
           const result = await api.getCourse('', signal)
           if (!signal.aborted) {
             setSnapshot(result)
-            if (result.profile) setQid(firstExercise(result as Course))
+            if (result.profile) {
+              const fresh = result as Course
+              setQid(firstExercise(fresh))
+              setView('learn')
+              writeLink('learn', fresh.current.name, null)
+            }
           }
         }
         if (!signal.aborted) setError(messageOf(reason))
@@ -154,15 +188,11 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
     setTool(next)
   }
 
-  function switchView(next: View, topic = course?.current.name) {
+  function switchView(next: View, topic = course?.current.name, questionId = qid) {
     setTool(null)
     setView(next)
     if (scroller.current) scroller.current.scrollTop = 0
-    const url = new URL(window.location.href)
-    if (topic) url.searchParams.set('topic', topic)
-    if (next === 'practice') url.searchParams.set('practice', '1')
-    else url.searchParams.delete('practice')
-    window.history.replaceState(null, '', url.toString())
+    writeLink(next, topic, questionId)
   }
 
   function selectQuestion(id: number | null) {
@@ -180,8 +210,9 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
         throw new Error('题库已更新，当前知识点下没有这道题。')
       }
       setSnapshot(fresh)
-      selectQuestion(id ?? firstExercise(fresh))
-      switchView(next, name)
+      const target = id ?? firstExercise(fresh)
+      selectQuestion(target)
+      switchView(next, name, target)
     })
   }
 
@@ -374,7 +405,10 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
                     topic={current.name}
                     questions={course.questions}
                     activeId={qid}
-                    onSelect={selectQuestion}
+                    onSelect={id => {
+                      selectQuestion(id)
+                      if (view === 'practice') writeLink(view, current.name, id)
+                    }}
                     onSubmit={submit}
                     assessment={assessment}
                     submitting={busy}

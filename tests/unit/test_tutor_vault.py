@@ -8,6 +8,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile
 
+from markdown_it import MarkdownIt
 import pytest
 
 from deeptutor.capabilities.obsidian import vault as native
@@ -40,6 +41,151 @@ def topic(name, **kwargs):
 
 def export(root, topics):
     return vault.export_vault(root, PROFILE, topics, APP)
+
+
+def mistake(qid, *, name="等差数列", corrected=False, **details):
+    return {
+        "id": qid,
+        "topic": name,
+        "title": f"练习 {qid}",
+        "feedback": "漏掉了首项",
+        "misses": 2,
+        "corrected": corrected,
+        **details,
+    }
+
+
+def mistakes_export(tmp_path, topics, mistakes, url=APP):
+    return vault.export_vault(tmp_path, {**PROFILE, "mistakes": mistakes}, topics, url)
+
+
+def exercise_queries(body):
+    queries = []
+    for url in re.findall(r"\]\((https?://[^)]+)\)", body):
+        parts = urlsplit(url)
+        query = parse_qs(parts.query, keep_blank_values=True)
+        if "question" in query:
+            assert parts.fragment == "start"
+            assert parts.netloc == "127.0.0.1:3785"
+            assert parts.path == "/learning/tutor"
+            assert query["practice"] == ["1"]
+            queries.append(query)
+    return queries
+
+
+def test_recent_mistakes_have_scoped_links_and_per_topic_limits(tmp_path):
+    topics = [topic("等差数列"), topic("前n项和"), topic("等比数列")]
+    rows = [
+        mistake(-9),
+        mistake(202405, corrected=True),
+        *(mistake(n) for n in range(1, 9)),
+        mistake(-19, name="前n项和"),
+    ]
+    url = APP.replace("dt_workspace=", "dt_workspace=学习 甲&question=999&question=-5")
+    assert not mistakes_export(tmp_path, topics, rows, url)["conflicts"]
+    home = native.read_note(tmp_path, vault.ENTRY)["body"]
+    pending, corrected = home.split("### 已订正")
+    assert "## 错题回顾" in pending and "### 待订正" in pending
+    assert "失分 2 次" in pending and "漏掉了首项" in pending
+    assert "[[知识点/等差数列|等差数列]]" in pending
+    assert len(exercise_queries(home)) == 10
+    assert [q["question"][0] for q in exercise_queries(pending)] == ["-9", *map(str, range(1, 9))]
+    assert exercise_queries(corrected) == [
+        {
+            "question": ["202405"],
+            "topic": ["等差数列"],
+            "practice": ["1"],
+            "dt_workspace": ["学习 甲"],
+            "view": ["tutor"],
+        }
+    ]
+    first = native.read_note(tmp_path, "等差数列")["body"]
+    assert "### 已订正" not in first
+    assert [q["question"] for q in exercise_queries(first)] == [["-9"], ["1"], ["2"]]
+    second = native.read_note(tmp_path, "前n项和")["body"]
+    assert [q["question"] for q in exercise_queries(second)] == [["-19"]]
+    assert exercise_queries(second)[0]["topic"] == ["前n项和"]
+    assert "错题回顾" not in native.read_note(tmp_path, "等比数列")["body"]
+    with ZipFile(BytesIO(vault.zip_vault(tmp_path))) as archive:
+        assert home in archive.read(vault.ENTRY).decode()
+
+
+def test_invalid_or_out_of_plan_mistakes_leave_legacy_pages_untouched(tmp_path):
+    topics = [topic("等差数列")]
+    export(tmp_path, topics)
+    files = {p: p.stat().st_mtime_ns for p in tmp_path.rglob("*.md")}
+    mistakes_export(
+        tmp_path,
+        topics,
+        [
+            mistake(0),
+            mistake(True),
+            mistake("7&topic=其他"),
+            mistake(11, name="已切换年级"),
+            mistake(-2, misses="1\n[外链](https://outside.example)"),
+        ],
+    )
+    assert all(p.stat().st_mtime_ns == mtime for p, mtime in files.items())
+    assert "错题回顾" not in native.read_note(tmp_path, vault.ENTRY)["body"]
+
+
+def test_mistake_user_title_and_model_feedback_are_inert(tmp_path):
+    title = "题目](https://evil.example) ![[私有页]] <img src=x> **加粗**"
+    feedback = (
+        "漏了首项\n## 我的补充\n![](https://evil.example/a) <script>run()</script>"
+        " [[私有页]] $x$ #other user@evil.example www.evil.example "
+        " [点我](obsidian://open?path=abc) <https://evil.example> "
+        " \x00\x01\u202e --\n*项目* \x60指令\x60 &lt;script&gt; " + "大" * 1000
+    )
+    topics = [topic("等差数列", note="自写 [[个人笔记]]")]
+    mistakes_export(tmp_path, topics, [mistake(-1, title=title, feedback=feedback)])
+    assert not vault.read_notes(tmp_path, topics)
+    assert "个人笔记" in native.outgoing_links(tmp_path, "等差数列")
+    for ref in (vault.ENTRY, "等差数列"):
+        body = native.read_note(tmp_path, ref)["body"]
+        assert "私有页" not in native.outgoing_links(tmp_path, ref)
+        assert body.count(vault.NOTES) == int(ref == "等差数列")
+        assert "evil.example" not in body and "#other" not in body
+        assert "大" * 100 not in body
+        assert "漏了首项" in body
+        assert exercise_queries(body)[0]["dt_workspace"] == [""]
+        rows = "\n".join(
+            line for line in body.splitlines() if "question=" in line or "漏了首项" in line
+        )
+        parsed = MarkdownIt().parse(rows)
+        tokens = [child for token in parsed for child in token.children or ()]
+        assert not {t.type for t in tokens} & {"image", "html_inline", "strong_open", "code_inline"}
+        links = [t.attrGet("href") for t in tokens if t.type == "link_open"]
+        assert len(links) == 1 and links[0].startswith("http://127.0.0.1:3785/learning/tutor?")
+
+
+def test_mistake_correction_preserves_verbatim_append_properties_and_manual_edits(tmp_path):
+    topics = [topic("等差数列")]
+    records = [mistake(-1)]
+    mistakes_export(tmp_path, topics, records)
+    page = tmp_path / "知识点/等差数列.md"
+    native.set_property(tmp_path, "等差数列", "复习日期", "周三")
+    native.append_note(tmp_path, "等差数列", "    保留缩进和换行  \n\n[[我的证明]]  \n\n")
+    before = page.read_bytes()
+    tail = page.read_text("utf-8").partition(vault.NOTES)[2]
+    records[0]["corrected"] = True
+    assert mistakes_export(tmp_path, topics, records)["skipped"] == ["知识点/等差数列.md"]
+    assert page.read_bytes() == before
+    topics[0]["note"] = vault.read_notes(tmp_path, topics)["等差数列"]
+    result = mistakes_export(tmp_path, topics, records)
+    assert not result["conflicts"] and not result["skipped"]
+    assert page.read_text("utf-8").partition(vault.NOTES)[2] == tail
+    assert "错题回顾" not in native.read_note(tmp_path, "等差数列")["body"]
+    assert native.read_note(tmp_path, "等差数列")["frontmatter"]["复习日期"] == "周三"
+    assert "### 已订正" in native.read_note(tmp_path, vault.ENTRY)["body"]
+    assert not vault.read_notes(tmp_path, topics)
+    with ZipFile(BytesIO(vault.zip_vault(tmp_path))) as archive:
+        assert archive.read("知识点/等差数列.md").decode().endswith(tail)
+    native.append_note(tmp_path, vault.ENTRY, "学习地图末尾的个人补充")
+    original = (tmp_path / vault.ENTRY).read_bytes()
+    records[0]["corrected"] = False
+    assert mistakes_export(tmp_path, topics, records)["conflicts"] == [vault.ENTRY]
+    assert (tmp_path / vault.ENTRY).read_bytes() == original
 
 
 def test_native_navigation_learning_links_and_canvas(tmp_path):

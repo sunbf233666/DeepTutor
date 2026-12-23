@@ -89,6 +89,7 @@ function example(): Course {
     collection: [{ ...q, tags: [...q.tags], options: [...q.options] }],
     history: [],
     recommendation: null,
+    mistakes: [],
     attempts: [],
     recent: [],
     vault: { entry: '00 数学学习地图.md', path: 'C:/test', knowledge_base: '数学学习库' },
@@ -269,5 +270,58 @@ it('searches a chapter and routes from a paper to the matching question', async 
   expect(within(screen.getByRole('dialog')).getByText('添加试卷')).toBeVisible()
   click('练这道题')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
+})
+
+it('opens the exact exercise named by an Obsidian mistake link and clears it on navigation', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/learning/tutor?dt_workspace=class&topic=等差数列&practice=1&question=9'
+  )
+  render(<TutorPage />)
+  await screen.findByRole('img', { name: '算间隔' })
+  expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
+  click('学一学')
+  expect(new URLSearchParams(location.search).has('question')).toBe(false)
+  click('练一练')
+  expect(new URLSearchParams(location.search).get('question')).toBe('9')
+  fireEvent.click(screen.getByRole('button', { name: /原创练习/ }))
+  expect(new URLSearchParams(location.search).get('question')).toBe('-1')
+  expect(new URLSearchParams(location.search).get('dt_workspace')).toBe('class')
+})
+
+it('does not silently substitute a different question for a stale link', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/learning/tutor?dt_workspace=class&topic=等差数列&practice=1&question=999'
+  )
+  render(<TutorPage />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('重新选题')
+  expect(screen.getByText('知识卡')).toBeVisible()
+  expect(new URLSearchParams(location.search).has('practice')).toBe(false)
+})
+
+it('starts a correction in the active workspace from the review screen', async () => {
+  state = {
+    ...example(),
+    mistakes: [
+      {
+        id: 9,
+        topic: first.name,
+        title: '小测第一题',
+        feedback: '漏选',
+        corrected: false,
+        misses: 2,
+      },
+    ],
+  }
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('学习记录')
+  click('去订正 · 小测第一题')
+  await waitFor(() => expect(new URLSearchParams(location.search).get('question')).toBe('9'))
+  expect(new URLSearchParams(location.search).get('dt_workspace')).toBe('class')
   expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
 })

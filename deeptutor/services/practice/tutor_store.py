@@ -66,11 +66,16 @@ def _sync(*, register=False) -> dict:
     # a slow export from a second window cannot replace a more recent result.
     with record.connect(write=True) as db:
         profile = _profile(db)
-        topics = _topics(db, profile, bank.questions())
+        questions = bank.questions()
+        topics = _topics(db, profile, questions)
+        mistakes = record.mistakes(db, topics, questions)
         try:
             root = registration.vault_root()
             info = vault.export_vault(
-                root, {**profile, "grade": plan.GRADES[profile["grade"]]}, topics, _page()
+                root,
+                {**profile, "grade": plan.GRADES[profile["grade"]], "mistakes": mistakes},
+                topics,
+                _page(),
             )
         except (ValueError, OSError, TimeoutError) as exc:
             message = (
@@ -127,6 +132,7 @@ def state(topic: str = "") -> dict:
             "history": record.messages(db, name),
             "attempts": record.attempts(db, [name]),
             "recent": recent,
+            "mistakes": record.mistakes(db, topics, questions),
         }
 
 

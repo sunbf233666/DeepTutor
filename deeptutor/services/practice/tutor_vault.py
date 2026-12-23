@@ -224,6 +224,12 @@ def export_vault(root: Path, profile: dict, topics: list[dict], app_url: str) ->
                         else:
                             conflicts.append(rel)
                         continue
+                    if local == app:
+                        # read_notes compares trimmed text. When refreshing a
+                        # lesson or its mistakes, preserve the student's exact
+                        # indentation and blank lines after the note marker.
+                        new = new.partition(NOTES)[0] + NOTES + current.partition(NOTES)[2]
+                        record["file"] = _digest(new)
             elif (
                 current is not None
                 and current != new

@@ -162,6 +162,33 @@ def test_step_evidence_and_idempotency(student):
     assert "掌握度 50%" in (registration.vault_root() / "知识点/等差数列.md").read_text("utf-8")
 
 
+def test_mistakes_group_by_question_and_only_change_on_assessed_answers(student):
+    assert create(student)["mistakes"] == []
+    attempt(student, "不会做")
+    assert store.state()["mistakes"] == []
+    attempt(student, "C")
+    attempt(student, "继续想想")
+    first = store.state()["mistakes"]
+    assert len(first) == 1 and first[0]["id"] == -1 and first[0]["topic"] == TOPIC
+    assert first[0]["misses"] == 1 and not first[0]["corrected"]
+    overview = registration.vault_root() / "00 数学学习地图.md"
+    pending = overview.read_text(encoding="utf-8")
+    assert "### 待订正" in pending and "question=-1" in pending and "practice=1" in pending
+    assert "不符" in first[0]["feedback"]
+    assert not set(first[0]) & {"solution", "answer", "steps", "request_id"}
+    attempt(student, "B", topic="数列通项")
+    attempt(student, "思考中")
+    assert store.state()["mistakes"] == [{**first[0], "corrected": True}]
+    marked = overview.read_text(encoding="utf-8")
+    assert "### 已订正" in marked and "### 待订正" not in marked
+    key = uid()
+    attempt(student, "A", request_id=key)
+    attempt(student, "A", request_id=key)
+    assert store.state()["mistakes"] == [{**first[0], "misses": 2}]
+    assert store.create("我是高一")["mistakes"] == []
+    assert store.create("我是高三")["mistakes"][0]["misses"] == 2
+
+
 def test_model_only_updates_substantiated_skills(student, monkeypatch):
     create(student)
     assessor = AsyncMock(
@@ -183,6 +210,7 @@ def test_model_only_updates_substantiated_skills(student, monkeypatch):
     assert "evidence" not in result
     secondary = store.state("数列通项")
     assert secondary["current"]["attempts"] == 1
+    assert secondary["mistakes"][0]["feedback"] == "计算有误"
     assert secondary["attempts"] == secondary["recent"] == store.state(TOPIC)["attempts"]
     assert len(secondary["recent"]) == 1
     assert secondary["recommendation"]["id"] != -1

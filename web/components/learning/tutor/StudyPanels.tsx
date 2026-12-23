@@ -20,6 +20,7 @@ import type { Course, Topic, View } from './course'
 import { percent } from './course'
 import type { Recommendation } from './types'
 import { TopicLab } from './TopicLab'
+import { Mistakes } from './Mistakes'
 import { textbookUrl } from './requests'
 import s from './Tutor.module.css'
 
@@ -311,6 +312,7 @@ export function Review({
         )}
       </article>
       {state.recommendation && <NextStep item={state.recommendation} onFollow={onFollow} />}
+      <Mistakes items={state.mistakes} onPractice={onTry} />
       <article className={s.sheet}>
         <div className={s.row}>
           <h3 className={s.sectionTitle}>{'作答记录'}</h3>

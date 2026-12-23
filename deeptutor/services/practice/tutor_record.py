@@ -193,6 +193,65 @@ def attempts(db, topics: list[str], limit: int = 20) -> list[dict]:
     ]
 
 
+def mistakes(db, topics: list[dict], questions: list[dict]) -> list[dict]:
+    """One entry per available exercise, retaining only the latest missed feedback.
+
+    An ungraded submission neither reopens nor resolves a mistake. Counting
+    explicit verdicts avoids treating an unmeasured skill as a wrong answer.
+    """
+    available = {topic["name"] for topic in topics}
+    bank = {question["id"]: question for question in questions}
+    rows = db.execute("""
+        WITH assessed AS (
+            SELECT id,question_id,json_extract(review, '$.verdict') AS verdict
+            FROM attempts
+        ), per_question AS (
+            SELECT question_id, max(id) AS latest,
+                max(CASE WHEN verdict IN ('incorrect','partial') THEN id END) AS missed,
+                sum(verdict IN ('incorrect','partial')) AS misses
+            FROM assessed
+            WHERE verdict IN ('correct','partial','incorrect')
+            GROUP BY question_id
+        )
+        SELECT a.question_id,a.topic,a.review,p.misses,p.latest>p.missed AS corrected
+        FROM per_question p JOIN attempts a ON a.id=p.missed
+        ORDER BY p.latest DESC
+    """)
+    result = []
+    for row in rows:
+        item = bank.get(row["question_id"])
+        if not item:
+            continue
+        review = json.loads(row["review"])
+        measured = [change["name"] for change in review.get("changes", [])]
+        # Keep the original topic if possible. After switching grade, only
+        # show the same exercise on another skill if that skill was assessed.
+        target = next(
+            (
+                name
+                for name in (row["topic"], *measured)
+                if name in available and name in item["tags"]
+            ),
+            None,
+        )
+        if target is None:
+            continue
+        title = item["title"]
+        if item["source"] == "paper":
+            title = f"{item['year']} · {item['paper']} · 第 {item['number']} 题"
+        result.append(
+            {
+                "id": item["id"],
+                "topic": target,
+                "title": title,
+                "feedback": review["feedback"][:500],
+                "misses": row["misses"],
+                "corrected": bool(row["corrected"]),
+            }
+        )
+    return result
+
+
 def replay(db, request_id: str, topic: str, question_id: int | None = None) -> dict | None:
     if question_id is None:
         row = db.execute(

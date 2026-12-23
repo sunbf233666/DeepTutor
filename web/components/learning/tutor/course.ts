@@ -35,6 +35,15 @@ export type Attempt = {
   review: Assessment
 }
 
+export type Mistake = {
+  id: number
+  title: string
+  topic: string
+  feedback: string
+  corrected: boolean
+  misses: number
+}
+
 export type TutorTurn = {
   role: 'user' | 'assistant'
   content: string
@@ -57,6 +66,7 @@ export type Course = Base & {
   collection: TutorQuestion[]
   history: TutorTurn[]
   recommendation: Recommendation | null
+  mistakes: Mistake[]
   attempts: Attempt[]
   recent: Attempt[]
 }
