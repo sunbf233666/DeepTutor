@@ -75,13 +75,24 @@ CREATE INDEX IF NOT EXISTS dialogue_by_topic ON dialogue(topic,id);
 """
 
 
+_MODEL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS tutor_model (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    choice TEXT NOT NULL,
+    change_id TEXT NOT NULL
+);
+"""
+
+
 @contextmanager
 def connect(*, write: bool = False):
     db = sqlite3.connect(_storage(), timeout=15)
     db.row_factory = sqlite3.Row
     try:
-        if not db.execute("PRAGMA user_version").fetchone()[0]:
-            db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nPRAGMA user_version=1;\nCOMMIT;")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version < 2:
+            schema = (_SCHEMA if version == 0 else "") + _MODEL_SCHEMA
+            db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version=2;\nCOMMIT;")
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield db
         db.commit()

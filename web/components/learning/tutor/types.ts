@@ -2,7 +2,14 @@ export type TutorModel = {
   configured: boolean
   vision: boolean
   name: string
-  host: string
+  revision: string
+}
+
+export type TutorModelChoices = {
+  model: TutorModel
+  options: { id: string; name: string; vision: boolean }[]
+  selected: string
+  admin: boolean
 }
 
 export type TutorQuestion = {
@@ -44,6 +51,7 @@ export type Submission = {
   solution: string
   image: File | null
   use_ai: boolean
+  model_revision?: string
 }
 
 export type PracticePanelProps = {
@@ -57,5 +65,6 @@ export type PracticePanelProps = {
   model: TutorModel
   onFollow: (recommendation: Recommendation) => void
   onUploadPaper: () => void
+  onModel: () => void
   onDiscuss?: () => void
 }

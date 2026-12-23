@@ -10,6 +10,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleHelp,
+  Cpu,
   FileUp,
   ImagePlus,
   Lightbulb,
@@ -24,6 +25,7 @@ import {
   ZoomIn,
 } from 'lucide-react'
 import { mathImageUrl } from '@/lib/practice-api'
+import { modelButton, modelIdentity } from './course'
 import type { Assessment, PracticePanelProps, TutorQuestion } from './types'
 import { useTutorDrafts, type TutorDrafts } from './useTutorDrafts'
 import styles from './PracticePanel.module.css'
@@ -96,7 +98,12 @@ export function PracticePanel(props: PracticePanelProps & { visible?: boolean })
   const question = questions.find(q => q.id === activeId) ?? questions[0]
   const id = question?.id
   const scope = JSON.stringify([topic, id])
-  const { configured, host, name, vision } = props.model
+  const identity = modelIdentity(props.model)
+  useEffect(() => {
+    // Also forget photos on other questions, even if the learner later
+    // switches back to the original model.
+    drafts.updateAll(draft => (draft.photo ? { ...draft, photo: null } : draft))
+  }, [drafts, identity])
   useEffect(() => {
     if (id != null && id !== activeId && !submitting) onSelect(id)
   }, [id, activeId, onSelect, submitting])
@@ -111,10 +118,27 @@ export function PracticePanel(props: PracticePanelProps & { visible?: boolean })
           <h3>{labels.title}</h3>
           <span className={styles.subtle}>{topic + ' · ' + questions.length + ' 题'}</span>
         </div>
-        <button className={styles.link} type="button" disabled={submitting} onClick={onUploadPaper}>
-          <FileUp size={15} aria-hidden />
-          {labels.upload}
-        </button>
+        <div className={styles.row}>
+          <button
+            className={styles.link}
+            type="button"
+            disabled={submitting}
+            onClick={props.onModel}
+          >
+            <Cpu size={15} aria-hidden />
+            {props.model.configured ? props.model.name + ' · ' : ''}
+            {modelButton(props.model)}
+          </button>
+          <button
+            className={styles.link}
+            type="button"
+            disabled={submitting}
+            onClick={onUploadPaper}
+          >
+            <FileUp size={15} aria-hidden />
+            {labels.upload}
+          </button>
+        </div>
       </header>
       {!question ? (
         <p className={styles.subtle}>{'这个知识点暂无练习。可以添加自己的试卷，或换个知识点。'}</p>
@@ -185,7 +209,7 @@ export function PracticePanel(props: PracticePanelProps & { visible?: boolean })
             )}
           </div>
           <Attempt
-            key={JSON.stringify([scope, configured, host, name, vision])}
+            key={JSON.stringify([scope, identity])}
             {...props}
             question={question}
             drafts={drafts}
@@ -249,6 +273,7 @@ function Attempt({
   model,
   onSelect,
   onSubmit,
+  onModel,
   submitting,
   assessment,
   onFollow,
@@ -258,7 +283,7 @@ function Attempt({
   visible = true,
 }: AttemptProps) {
   const fieldId = useId()
-  const service = model.name + ' · ' + model.host
+  const service = modelIdentity(model)
   const [choice, setChoice] = useState(() => drafts.read(scope)?.choice ?? '')
   const [steps, setSteps] = useState(() => drafts.read(scope)?.steps ?? '')
   const [photo, setPhoto] = useState(() => {
@@ -277,7 +302,7 @@ function Attempt({
   const choiceQuestion = hasOptions || multiple || question.kind === '单选题'
   const needsVision = question.id > 0
   const canUseAI =
-    model.configured && !!model.host && !!model.name && (!needsVision || model.vision)
+    model.configured && !!model.revision && !!model.name && (!needsVision || model.vision)
   const useAI = canUseAI && consent === service
   const allowPhoto = useAI && model.vision
   const image = allowPhoto && photo?.service === service ? photo.file : null
@@ -291,10 +316,12 @@ function Attempt({
   const tooLong = solution.length > maxLength
   const blocked = !visible || busy || conflicting || tooLong || (!solution && !image)
   const uploadHint =
-    !model.configured || !model.host || !model.name
-      ? '请先配置支持图片的模型。'
+    !model.configured || !model.revision || !model.name
+      ? '使用 AI 诊断前，请先配置大模型 API。拍照诊断需要支持图片的模型。'
       : !model.vision
-        ? '当前模型不支持图片。'
+        ? needsVision
+          ? '这道题含题图，请切换到支持图片的模型。'
+          : '当前模型不支持图片。'
         : '选择 AI 诊断后可上传解答图。'
 
   useEffect(() => {
@@ -322,7 +349,12 @@ function Attempt({
     setError('')
     setWaiting(true)
     try {
-      await onSubmit({ solution, image, use_ai: useAI })
+      await onSubmit({
+        solution,
+        image,
+        use_ai: useAI,
+        ...(useAI ? { model_revision: model.revision } : {}),
+      })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '提交失败，请重试。')
     } finally {
@@ -467,8 +499,9 @@ function Attempt({
             <button
               type="button"
               aria-pressed={useAI}
-              disabled={busy || !canUseAI}
+              disabled={busy}
               onClick={() => {
+                if (!canUseAI) return onModel()
                 if (photo && photo.service !== service) setPhoto(null)
                 setConsent(service)
                 setError('')
@@ -482,7 +515,7 @@ function Attempt({
             {useAI ? (
               <>
                 {'提交后，题目和作答' + (model.vision ? '（含所附图片）' : '') + '将发送给 '}
-                <strong>{service}</strong>
+                <strong>{model.name}</strong>
                 {'。请勿上传姓名、学号等个人信息。'}
               </>
             ) : (

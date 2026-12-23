@@ -107,6 +107,11 @@
   margin-bottom: 10px;
 }
 
+.header .row {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
 .orange {
   color: var(--orange);
 }

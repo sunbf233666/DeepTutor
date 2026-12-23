@@ -76,9 +76,10 @@ function setup(overrides: Partial<PanelProps> = {}) {
     submitting: false,
     onSelect: vi.fn(),
     onUploadPaper: vi.fn(),
+    onModel: vi.fn(),
     onSubmit: vi.fn(async () => {}),
     onFollow: vi.fn(),
-    model: { configured: true, vision: true, name: 'math-model', host: 'models.example' },
+    model: { configured: true, vision: true, name: 'math-model', revision: 'model-revision' },
     assessment: null,
     ...overrides,
   }
@@ -199,7 +200,12 @@ it('offers rear-camera capture and keeps the photo available in the current revi
   expect(camera).toHaveAttribute('accept', 'image/*')
   fireEvent.change(camera, { target: { files: [photo] } })
   await submit('发送并诊断')
-  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
+  expect(props.onSubmit).toHaveBeenCalledWith({
+    solution: '',
+    image: photo,
+    use_ai: true,
+    model_revision: props.model.revision,
+  })
   update({ assessment: result })
   fireEvent.click(screen.getByText('查看我的作答'))
   expect(screen.getByAltText('解答图预览')).toHaveAttribute('src', 'blob:preview')
@@ -213,7 +219,7 @@ it('never carries a previous attachment into a newly selected AI service', async
   const { props, update } = setup()
   fireEvent.click(button('AI 诊断'))
   choose(photo)
-  update({ model: { ...props.model, host: 'other.example' } })
+  update({ model: { ...props.model, revision: 'new-revision' } })
   expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
   expect(button('提交作答')).toBeDisabled()
   fireEvent.click(button('AI 诊断'))
@@ -222,7 +228,12 @@ it('never carries a previous attachment into a newly selected AI service', async
   expect(button('发送并诊断')).toBeDisabled()
   change(steps(), '答案：B')
   await submit('发送并诊断')
-  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '答案：B', image: null, use_ai: true })
+  expect(props.onSubmit).toHaveBeenCalledWith({
+    solution: '答案：B',
+    image: null,
+    use_ai: true,
+    model_revision: 'new-revision',
+  })
 })
 
 it('blocks a duplicate submission while the first one is pending', async () => {
@@ -273,14 +284,20 @@ it('allows multiple answer letters on unkeyed papers without promising local gra
   expect(props.onSubmit).toHaveBeenCalledWith({ solution: '答案：AC', image: null, use_ai: false })
 })
 
-it('requires opt-in for each new question and identifies the receiving model and host', async () => {
+it('requires opt-in for each new question and only identifies the model by name', async () => {
   const { props, update } = setup()
   fireEvent.click(button('AI 诊断'))
-  expect(screen.getByText(/math-model · models.example/)).toBeInTheDocument()
+  expect(screen.getByText('math-model')).toBeInTheDocument()
+  expect(document.body.innerHTML).not.toContain(props.model.revision)
   choose(photo)
   expect(screen.getByAltText('解答图预览')).toHaveAttribute('src', 'blob:preview')
   await submit('发送并诊断')
-  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
+  expect(props.onSubmit).toHaveBeenCalledWith({
+    solution: '',
+    image: photo,
+    use_ai: true,
+    model_revision: props.model.revision,
+  })
   update({ activeId: fill.id })
   expect(revoke).toHaveBeenCalledWith('blob:preview')
   expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
@@ -319,15 +336,24 @@ it('rejects unsupported and oversized photos, clears stale files, and removes pr
 it('stays local without a model or if an exam crop needs vision, and resets consent on a model change', () => {
   const { props, update } = setup()
   fireEvent.click(button('AI 诊断'))
-  update({ model: { ...props.model, host: 'other.example' } })
+  update({ model: { ...props.model, revision: 'new-revision' } })
   expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
   update({ model: { ...props.model, vision: false } })
   fireEvent.click(button('AI 诊断'))
   expect(screen.queryByLabelText('拍照或上传')).not.toBeInTheDocument()
   update({ activeId: exam.id })
-  expect(button('AI 诊断')).toBeDisabled()
-  update({ activeId: question.id, model: { configured: false, vision: false, name: '', host: '' } })
-  expect(button('AI 诊断')).toBeDisabled()
+  expect(screen.getByText(/请切换到支持图片的模型/)).toBeVisible()
+  fireEvent.click(button('AI 诊断'))
+  expect(props.onModel).toHaveBeenCalledOnce()
+  update({
+    activeId: question.id,
+    model: { configured: false, vision: false, name: '', revision: '' },
+  })
+  expect(screen.getByText(/请先配置大模型 API/)).toBeVisible()
+  fireEvent.click(button('配置大模型 API'))
+  fireEvent.click(button('AI 诊断'))
+  expect(props.onModel).toHaveBeenCalledTimes(3)
+  expect(props.onSubmit).not.toHaveBeenCalled()
   expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -432,7 +458,12 @@ it('releases photo previews on leaving and requires fresh consent on returning t
   fireEvent.click(button('AI 诊断'))
   expect(screen.getByAltText('解答图预览')).toHaveAttribute('src', 'blob:preview')
   await submit('发送并诊断')
-  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
+  expect(props.onSubmit).toHaveBeenCalledWith({
+    solution: '',
+    image: photo,
+    use_ai: true,
+    model_revision: props.model.revision,
+  })
   unmount()
   expect(revoke).toHaveBeenCalledTimes(2)
 })
@@ -453,6 +484,23 @@ it('does not attach a restored photo on local submission or revive it for a diff
   expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
 })
 
+it('forgets photos on inactive questions after switching away and back to the same model', () => {
+  const { props, update } = setup()
+  const original = props.model
+  change(steps(), '先数间隔')
+  fireEvent.click(button('AI 诊断'))
+  choose(photo)
+  update({ activeId: fill.id })
+  update({ model: { ...original, revision: 'new-revision' } })
+  update({ model: original })
+  update({ activeId: question.id })
+  expect(steps()).toHaveValue('先数间隔')
+  expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByText(/未提交的照片/)).not.toBeInTheDocument()
+  fireEvent.click(button('AI 诊断'))
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+})
+
 it('drops the blob URL while another panel is visible and only submits after an explicit click', async () => {
   const { props, update } = setup()
   fireEvent.click(button('AI 诊断'))
@@ -465,5 +513,10 @@ it('drops the blob URL while another panel is visible and only submits after an 
   expect(screen.getByAltText('解答图预览')).toBeVisible()
   expect(props.onSubmit).not.toHaveBeenCalled()
   await submit('发送并诊断')
-  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
+  expect(props.onSubmit).toHaveBeenCalledWith({
+    solution: '',
+    image: photo,
+    use_ai: true,
+    model_revision: props.model.revision,
+  })
 })

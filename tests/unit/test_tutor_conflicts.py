@@ -26,7 +26,6 @@ def student(tmp_path, monkeypatch):
     monkeypatch.setattr(bank, "textbook", lambda _: None)
     monkeypatch.setattr(store, "current_workspace_id", lambda: "class")
     monkeypatch.setattr(store, "get_current_user", lambda: SimpleNamespace(is_admin=True))
-    monkeypatch.setattr(store, "_model", lambda: {"configured": False})
     monkeypatch.setenv("DEEPTUTOR_TUTOR_PUBLIC_URL", "http://localhost:3785/learning/tutor")
     app = FastAPI()
     app.include_router(router, prefix="/course")

@@ -303,10 +303,60 @@
 }
 .provider {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
   color: var(--accent);
   font-size: 12px;
+}
+.provider span {
+  flex: 1 1 200px;
+}
+.modelList {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-height: min(34dvh, 300px);
+  overflow: auto;
+  padding: 4px;
+  border: 0;
+}
+.modelChoice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.modelChoice[data-selected='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.modelChoice small {
+  display: block;
+  color: var(--tutor-muted);
+  font-size: 12px;
+}
+.modelChoice input {
+  width: 17px;
+  height: 17px;
+}
+.modelSetup {
+  padding: 13px 16px;
+  background: var(--sheet);
+  border-radius: 14px;
+  font-size: 13px;
+}
+.modelSetup p {
+  margin: 4px 0;
+  color: var(--tutor-muted);
 }
 .goalForm {
   display: grid;

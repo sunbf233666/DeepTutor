@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Check, Cpu, LoaderCircle, PenLine, Plus, Sparkles } from 'lucide-react'
-import type { Snapshot } from './course'
+import { modelButton, type Snapshot } from './course'
 import styles from './Tutor.module.css'
 
 const grades = ['高一', '高二', '高三'] as const
@@ -161,9 +161,10 @@ type Props = {
   state: Snapshot
   busy: boolean
   onCreate: (goal: string) => void
+  onModel?: () => void
 }
 
-export function GoalForm({ state, busy, onCreate }: Props) {
+export function GoalForm({ state, busy, onCreate, onModel }: Props) {
   const [goal, setGoal] = useState(state.profile?.goal ?? '')
   const [selected, setSelected] = useState(0)
   const [lastGrade, setLastGrade] = useState(grades.find(g => g === state.profile?.grade))
@@ -238,13 +239,19 @@ export function GoalForm({ state, busy, onCreate }: Props) {
           <span>
             {'已配置 ' +
               state.model.name +
-              ' · ' +
-              state.model.host +
               (state.model.vision ? ' · 支持解答图' : ' · 文字答疑') +
               '。默认在本地核对。'}
           </span>
         ) : (
-          <span>{'本地模式 · 可学习、练习和整理笔记。配置模型后可使用 AI 答疑。'}</span>
+          <span>
+            {'本地模式 · 可学习、练习和整理笔记。使用 AI 答疑或拍照诊断前，请先配置大模型 API。'}
+          </span>
+        )}
+        {onModel && (
+          <button type="button" className={styles.pill} disabled={busy} onClick={onModel}>
+            {modelButton(state.model)}
+            <ArrowRight size={14} aria-hidden />
+          </button>
         )}
       </div>
       {!state.profile && (

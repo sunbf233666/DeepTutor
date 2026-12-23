@@ -15,7 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { Course } from './course'
-import { syncWarning } from './course'
+import { modelButton, modelIdentity, syncWarning } from './course'
 import { useTutorDrafts, type TutorDrafts } from './useTutorDrafts'
 import s from './Tutor.module.css'
 
@@ -28,6 +28,7 @@ type Props = {
   onSave: (text: string, previous: string) => Promise<boolean>
   onPick: (topic: string) => void
   onVault: () => void
+  onModel: () => void
   discuss?: Ref<() => void>
 }
 
@@ -38,7 +39,7 @@ export function Conversation(props: Props) {
   const drafts = useTutorDrafts<ChatDraft>()
   const { current, model } = props.state
   // Remount the editor (and clear AI consent) on topic/provider changes.
-  const key = JSON.stringify([current.name, model.configured, model.name, model.host])
+  const key = JSON.stringify([current.name, modelIdentity(model)])
   return <ConversationEditor key={key} {...props} drafts={drafts} />
 }
 
@@ -49,6 +50,7 @@ function ConversationEditor({
   onSave,
   onPick,
   onVault,
+  onModel,
   discuss,
   drafts,
 }: Props & { drafts: TutorDrafts<ChatDraft> }) {
@@ -99,16 +101,25 @@ function ConversationEditor({
             <MessageCircle size={17} />
             {'家教对话'}
           </h2>
-          <label className={s.toggle}>
-            <input
-              type="checkbox"
-              checked={ai && model.configured}
-              disabled={!model.configured || busy}
-              onChange={event => setAi(event.currentTarget.checked)}
-            />
-            <Sparkles size={14} />
-            {model.configured ? 'AI 答疑' : '本地答疑'}
-          </label>
+          <div className={s.buttonRow}>
+            <button type="button" className={s.textButton} disabled={busy} onClick={onModel}>
+              {model.configured ? model.name + ' · ' : ''}
+              {modelButton(model)}
+            </button>
+            <label className={s.toggle}>
+              <input
+                type="checkbox"
+                checked={ai && model.configured}
+                disabled={busy}
+                onChange={event => {
+                  if (!model.configured || !model.revision) onModel()
+                  else setAi(event.currentTarget.checked)
+                }}
+              />
+              <Sparkles size={14} />
+              {'AI 答疑'}
+            </label>
+          </div>
         </div>
         <div ref={feed} className={s.feed} role="log" aria-label={labels.history}>
           <div className={s.reply}>
@@ -222,10 +233,11 @@ function ConversationEditor({
           {ai
             ? '提问会将消息、学习卡和最近 6 条对话交给 ' +
               model.name +
-              '（' +
-              model.host +
-              '）。追问上次作答时会附上该题作答摘要，不含图片。请核对模型的结论。'
-            : '本地模式使用学习卡和笔记规则，不调用模型。明确的个人发现会自动记录，普通提问只答疑。'}
+              '。追问上次作答时会附上该题作答摘要，不含图片。请核对模型的结论。'
+            : '本地模式使用学习卡和笔记规则，不调用模型。' +
+              (model.configured
+                ? '勾选 AI 答疑后再发送可向模型提问。'
+                : '使用 AI 答疑前，请先配置大模型 API。')}
         </p>
       </section>
       <section className={s.sheet} id="current-tutor-note">

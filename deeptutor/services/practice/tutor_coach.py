@@ -56,13 +56,10 @@ def update_mastery(previous: int | None, attempts: int, evidence: float) -> int:
 def model_capabilities() -> dict[str, bool]:
     """Check local configuration without contacting a model provider."""
     try:
-        from deeptutor.services.llm import supports_vision
+        from .tutor_runtime import current_model, vision_supported
 
-        from .tutor_runtime import current_model
-
-        config = current_model()
-        if config.model:
-            return {"configured": True, "vision": supports_vision(config.binding, config.model)}
+        if current_model().model:
+            return {"configured": True, "vision": vision_supported()}
     except Exception:
         # Optional providers/configuration may be absent on a local install.
         pass

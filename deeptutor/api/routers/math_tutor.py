@@ -10,7 +10,13 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Response, Uploa
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from deeptutor.services.practice import tutor_bank, tutor_image, tutor_record, tutor_store
+from deeptutor.services.practice import (
+    tutor_bank,
+    tutor_image,
+    tutor_record,
+    tutor_runtime,
+    tutor_store,
+)
 
 router = APIRouter()
 _PRIVATE = {"Cache-Control": "private, no-store"}
@@ -34,12 +40,20 @@ class TutorMessage(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     topic: str = Field(min_length=1, max_length=80)
     use_ai: bool = False
+    model_revision: str = Field(default="", max_length=64)
+
+
+class TutorModelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(max_length=64)
 
 
 @contextmanager
 def _errors():
     try:
         yield
+    except tutor_runtime.ModelChanged as exc:
+        raise HTTPException(409, {"code": "tutor_model_changed", "message": str(exc)}) from exc
     except tutor_record.StaleEdit as exc:
         raise HTTPException(409, str(exc)) from exc
     except ValueError as exc:
@@ -53,6 +67,20 @@ def math_tutor(response: Response, topic: str = Query(default="", max_length=80)
         return tutor_store.state(topic)
 
 
+@router.get("/model")
+def math_model_options(response: Response):
+    response.headers.update(_PRIVATE)
+    with _errors():
+        return tutor_runtime.model_state(include_options=True)
+
+
+@router.put("/model")
+def select_math_model(payload: TutorModelChoice, response: Response):
+    response.headers.update(_PRIVATE)
+    with _errors():
+        return tutor_runtime.select_model(payload.id)
+
+
 @router.post("/profile")
 def plan_math_course(payload: TutorProfile):
     with _errors():
@@ -63,7 +91,11 @@ def plan_math_course(payload: TutorProfile):
 async def ask_math_tutor(payload: TutorMessage):
     with _errors():
         return await tutor_store.chat(
-            payload.topic, str(payload.request_id), payload.message, payload.use_ai
+            payload.topic,
+            str(payload.request_id),
+            payload.message,
+            payload.use_ai,
+            payload.model_revision,
         )
 
 
@@ -81,6 +113,7 @@ async def assess_math_attempt(
     topic: str = Form(..., min_length=1, max_length=80),
     solution: str = Form("", max_length=6000),
     use_ai: bool = Form(False),
+    model_revision: str = Form("", max_length=64),
     image: UploadFile | None = File(None),
 ):
     with _errors():
@@ -96,7 +129,7 @@ async def assess_math_attempt(
             finally:
                 await image.close()
         return await tutor_store.submit(
-            topic, str(request_id), question_id, solution, picture, use_ai
+            topic, str(request_id), question_id, solution, picture, use_ai, model_revision
         )
 
 

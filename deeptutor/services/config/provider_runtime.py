@@ -1019,6 +1019,7 @@ def resolve_llm_runtime_config(
     service: ModelCatalogService | None = None,
     llm_selection: dict[str, Any] | LLMSelection | None = None,
     service_name: str = "llm",
+    allow_provider_pool: bool = True,
 ) -> ResolvedLLMConfig:
     """Resolve active LLM config with TutorBot-style provider matching.
 
@@ -1028,6 +1029,9 @@ def resolve_llm_runtime_config(
     own. The provider pool it falls back to stays the LLM one either way —
     a task profile that names a bare model still resolves against the
     credentials configured for chat.
+
+    Explicit opt-in consumers may set allow_provider_pool=False to prohibit
+    filling gaps from a different profile, even one with the same binding.
     """
     catalog_service = service or get_model_catalog_service()
     loaded = _with_personal_llm_profiles(_load_catalog(catalog))
@@ -1047,6 +1051,15 @@ def resolve_llm_runtime_config(
     loaded = apply_llm_selection_to_catalog(loaded, selection)
 
     profile, model = _active_profile_and_model(loaded, catalog_service, service_name)
+    if (
+        not allow_provider_pool
+        and selection is not None
+        and (
+            (profile or {}).get("id") != selection.profile_id
+            or (model or {}).get("id") != selection.model_id
+        )
+    ):
+        raise ValueError("The selected model is no longer available.")
     resolved_model = _as_str((model or {}).get("model"))
 
     binding_hint_raw = _as_str((profile or {}).get("binding"))
@@ -1074,7 +1087,7 @@ def resolve_llm_runtime_config(
     if (model or {}).get("context_window_source") == "default":
         context_window = None
 
-    provider_pool = _collect_provider_pool(loaded)
+    provider_pool = _collect_provider_pool(loaded) if allow_provider_pool else {}
     spec = _choose_resolved_provider(
         hint=binding_hint,
         model=resolved_model,

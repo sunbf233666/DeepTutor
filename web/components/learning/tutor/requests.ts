@@ -1,6 +1,6 @@
 import { apiFetch, apiUrl } from '@/shared/api/client'
 import type { Course, Snapshot } from './course'
-import type { Assessment, Submission } from './types'
+import type { Assessment, Submission, TutorModelChoices } from './types'
 
 const root = '/api/question-notebook/practice/tutor'
 
@@ -12,7 +12,12 @@ async function request(path: string, init?: RequestInit) {
       response.status === 404
         ? '当前服务没有启用数学家教，请从最新源码启动服务。'
         : '暂时无法完成，请稍后重试。'
-    throw new Error(typeof body.detail === 'string' ? body.detail : message)
+    if (response.status === 409 && body?.detail?.code === 'tutor_model_changed') {
+      throw modelConflict(typeof body.detail.message === 'string' ? body.detail.message : undefined)
+    }
+    const error = new Error(typeof body?.detail === 'string' ? body.detail : message)
+    if (path === '/model' && response.status === 422) error.name = 'TutorModelUnavailable'
+    throw error
   }
   return response
 }
@@ -32,22 +37,57 @@ export const getCourse = (topic = '', signal?: AbortSignal) =>
 
 export const createCourse = (goal: string) => json<Course>('/profile', post({ goal }))
 
+export const getTutorModel = (signal: AbortSignal) => json<TutorModelChoices>('/model', { signal })
+
+export const saveTutorModel = (id: string) =>
+  json<TutorModelChoices>('/model', { ...post({ id }), method: 'PUT' })
+
 export const noteUpdate = (topic: string, text: string, previous: string) =>
   json('/note', { ...post({ topic, text, previous }), method: 'PUT' })
 
-export const tutorChat = (topic: string, message: string, use_ai: boolean, request_id: string) =>
-  json<{ reply: string; topic: string; addition: string; source: 'local' | 'model' }>(
-    '/chat',
-    post({ topic, message, use_ai, request_id })
-  )
+function modelConflict(message = '请先配置大模型 API，选择家教模型并确认是否使用 AI。') {
+  const error = new Error(message)
+  error.name = 'TutorModelChanged'
+  return error
+}
 
-export function submitAttempt(topic: string, id: number, answer: Submission, requestId: string) {
+function requireRevision(revision?: string) {
+  if (!revision) throw modelConflict()
+  return revision
+}
+
+export async function tutorChat(
+  topic: string,
+  message: string,
+  use_ai: boolean,
+  request_id: string,
+  revision?: string
+) {
+  return json<{ reply: string; topic: string; addition: string; source: 'local' | 'model' }>(
+    '/chat',
+    post({
+      topic,
+      message,
+      use_ai,
+      request_id,
+      model_revision: use_ai ? requireRevision(revision) : undefined,
+    })
+  )
+}
+
+export async function submitAttempt(
+  topic: string,
+  id: number,
+  answer: Submission,
+  requestId: string
+) {
   const body = new FormData()
   body.set('topic', topic)
   body.set('request_id', requestId)
   body.set('question_id', String(id))
   body.set('solution', answer.solution)
   body.set('use_ai', String(answer.use_ai))
+  if (answer.use_ai) body.set('model_revision', requireRevision(answer.model_revision))
   if (answer.image && answer.use_ai) body.set('image', answer.image)
   return json<Assessment>('/attempt', { method: 'POST', body })
 }

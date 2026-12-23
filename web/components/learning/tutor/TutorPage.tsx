@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import {
   ArrowRight,
@@ -15,6 +15,7 @@ import {
   MessageSquare,
   PenLine,
   Settings2,
+  Cpu,
   X,
 } from 'lucide-react'
 import { ensureLanguage } from '@/i18n/init'
@@ -24,9 +25,19 @@ import { GoalForm, StartCourse } from './StartCourse'
 import { Lesson, Review, TopicRail } from './StudyPanels'
 import { Collection } from './Collection'
 import { Conversation } from './Conversation'
+import { ModelPicker } from './ModelPicker'
 import { PaperLibrary, StudyModal, VaultTools } from './StudyTools'
-import { percent, syncWarning, type Course, type Snapshot, type Tool, type View } from './course'
-import type { Assessment, Recommendation, Submission } from './types'
+import {
+  localModel,
+  modelButton,
+  percent,
+  syncWarning,
+  type Course,
+  type Snapshot,
+  type Tool,
+  type View,
+} from './course'
+import type { Assessment, Recommendation, Submission, TutorModel } from './types'
 import * as api from './requests'
 import s from './Tutor.module.css'
 
@@ -97,6 +108,7 @@ function TutorWorkspace({
   const [error, setError] = useState('')
   const [view, setView] = useState<View>(practice ? 'practice' : 'learn')
   const [tool, setTool] = useState<Tool | null>(null)
+  const [modelDialog, setModelDialog] = useState<string | null>(null)
   const [qid, setQid] = useState<number | null>(null)
   const [outside, setOutside] = useState<{ topic: string; id: number } | null>(null)
   const [assessment, setAssessment] = useState<Assessment | null>(null)
@@ -111,6 +123,15 @@ function TutorWorkspace({
   const chats = useRef(new Map<string, { key: string; id: string }>())
   const photos = useRef(new WeakMap<File, string>())
   const course = snapshot?.profile ? (snapshot as Course) : null
+  const updateModel = useCallback((model: TutorModel) => {
+    setSnapshot(previous => (previous ? { ...previous, model } : previous))
+  }, [])
+
+  function chooseModel() {
+    setError('')
+    setNotice('')
+    setModelDialog('')
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -173,7 +194,7 @@ function TutorWorkspace({
     return id
   }
 
-  async function run(action: () => Promise<void>, propagate = false) {
+  async function run(action: () => Promise<void>, propagate = false, usesAI = false) {
     if (lock.current) return false
     lock.current = true
     setBusy(true)
@@ -183,6 +204,13 @@ function TutorWorkspace({
       await action()
       return true
     } catch (reason) {
+      if (usesAI && reason instanceof Error && reason.name === 'TutorModelChanged') {
+        // Never retry against a changed model. A fresh read may discover the
+        // same display name with different credentials or permissions.
+        updateModel(localModel)
+        setModelDialog(reason.message)
+        return false
+      }
       setError(messageOf(reason))
       if (propagate) throw reason
       return false
@@ -269,33 +297,43 @@ function TutorWorkspace({
     const id = qid ?? course.questions[0]?.id
     if (!id) return
     const topic = course.current.name
-    await run(async () => {
-      const scope = JSON.stringify([topic, id])
-      const image = answer.image
-      if (image && !photos.current.has(image)) photos.current.set(image, crypto.randomUUID())
-      const key = JSON.stringify([
-        answer.solution,
-        answer.use_ai,
-        image && photos.current.get(image),
-      ])
-      const request = requestId(attempts.current, scope, key)
-      const result = await api.submitAttempt(topic, id, answer, request)
-      setQid(id)
-      setAssessment(result)
-      await refresh()
-      attempts.current.delete(scope)
-    }, true)
+    await run(
+      async () => {
+        const scope = JSON.stringify([topic, id])
+        const image = answer.image
+        if (image && !photos.current.has(image)) photos.current.set(image, crypto.randomUUID())
+        const key = JSON.stringify([
+          answer.solution,
+          answer.use_ai,
+          answer.model_revision,
+          image && photos.current.get(image),
+        ])
+        const request = requestId(attempts.current, scope, key)
+        const result = await api.submitAttempt(topic, id, answer, request)
+        setQid(id)
+        setAssessment(result)
+        await refresh()
+        attempts.current.delete(scope)
+      },
+      true,
+      answer.use_ai
+    )
   }
 
   async function send(message: string, ai: boolean) {
     if (!course) return false
     const topic = course.current.name
-    return run(async () => {
-      const request = requestId(chats.current, topic, JSON.stringify([message, ai]))
-      await api.tutorChat(topic, message, ai, request)
-      await refresh()
-      chats.current.delete(topic)
-    })
+    return run(
+      async () => {
+        const revision = ai ? course.model.revision : undefined
+        const request = requestId(chats.current, topic, JSON.stringify([message, ai, revision]))
+        await api.tutorChat(topic, message, ai, request, revision)
+        await refresh()
+        chats.current.delete(topic)
+      },
+      false,
+      ai
+    )
   }
 
   const alert = (error || notice) && (
@@ -330,7 +368,7 @@ function TutorWorkspace({
             {'重新连接'}
           </button>
         ) : !course || !current ? (
-          <StartCourse state={snapshot} busy={busy} onCreate={create} />
+          <StartCourse state={snapshot} busy={busy} onCreate={create} onModel={chooseModel} />
         ) : (
           <>
             <header className={s.courseHead}>
@@ -350,6 +388,17 @@ function TutorWorkspace({
                 </button>
               </div>
               <div className={s.tools}>
+                {view !== 'practice' && view !== 'chat' && (
+                  <button
+                    type="button"
+                    className={s.secondary}
+                    disabled={busy}
+                    onClick={chooseModel}
+                  >
+                    <Cpu size={15} aria-hidden />
+                    {course.model.configured ? '家教模型' : modelButton(course.model)}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={s.secondary}
@@ -453,6 +502,7 @@ function TutorWorkspace({
                     assessment={assessment}
                     submitting={busy}
                     model={course.model}
+                    onModel={chooseModel}
                     onFollow={follow}
                     onUploadPaper={() => openTool('papers')}
                     onDiscuss={
@@ -472,6 +522,7 @@ function TutorWorkspace({
                     busy={busy}
                     discuss={discuss}
                     onSend={send}
+                    onModel={chooseModel}
                     onSave={(text, previous) =>
                       run(async () => {
                         await api.noteUpdate(current.name, text, previous)
@@ -584,6 +635,13 @@ function TutorWorkspace({
               </StudyModal>
             )}
           </>
+        )}
+        {snapshot && modelDialog !== null && (
+          <ModelPicker
+            onUpdate={updateModel}
+            onClose={() => setModelDialog(null)}
+            warning={modelDialog}
+          />
         )}
       </div>
     </FeaturePage>

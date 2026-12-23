@@ -1,5 +1,5 @@
 {
-  "fingerprint": "763a34008132042e555585e3c004b058a86c6d089992bc3237f4796a965bc78b",
+  "fingerprint": "3bdca182596f5873535576b391da6071fe5e48af5a495ce6a5796ed7b116598e",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -3581,6 +3581,22 @@
         "kind": "http",
         "methods": [
           "GET"
+        ]
+      },
+      {
+        "path": "/model",
+        "name": "math_model_options",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/model",
+        "name": "select_math_model",
+        "kind": "http",
+        "methods": [
+          "PUT"
         ]
       },
       {

@@ -10,6 +10,8 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/components/learning/tutor/requests', () => ({
   getCourse: vi.fn(),
+  getTutorModel: vi.fn(),
+  saveTutorModel: vi.fn(),
   createCourse: vi.fn(),
   tutorChat: vi.fn(),
   noteUpdate: vi.fn(),
@@ -32,7 +34,11 @@ vi.mock('@/lib/practice-api', () => ({
 }))
 
 initI18n('en')
-const model = { configured: true, vision: true, host: 'models.example', name: 'tutor-test' }
+const model = { configured: true, vision: true, revision: 'private-revision', name: 'tutor-test' }
+const local = { configured: false, name: '', revision: '', vision: false }
+const options = [{ id: 'private-id', name: 'tutor-test', vision: true }]
+const available = { model: local, options, selected: '', admin: false }
+const enabled = { ...available, model, selected: options[0].id }
 const bank = { drill: 2, paper: 1, curated: 0 }
 const first = {
   name: '等差数列',
@@ -133,7 +139,8 @@ it('builds a course from a sentence, links the right page and preserves workspac
 it('shows the active provider and keeps every starter example within the chosen grade', async () => {
   state = { bank, model, profile: null }
   render(<TutorPage />)
-  expect(await screen.findByText(/已配置 tutor-test · models.example · 支持解答图/)).toBeVisible()
+  expect(await screen.findByText(/已配置 tutor-test · 支持解答图/)).toBeVisible()
+  expect(document.body.innerHTML).not.toContain(model.revision)
   click('高一')
   expect(screen.queryByText('等差数列')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /函数\s*分段函数/ }))
@@ -160,10 +167,241 @@ it('honours an explicitly chosen grade when the goal is replaced by a topic', as
   expect(api.createCourse).toHaveBeenCalledWith('高一，分段函数')
 })
 it('explains local use when no model is configured', async () => {
-  state = { bank, model: { configured: false, name: '', host: '', vision: false }, profile: null }
+  state = { bank, model: local, profile: null }
   render(<TutorPage />)
   expect(await screen.findByText(/本地模式 · 可学习/)).toBeVisible()
   expect(screen.queryByText(/支持解答图/)).not.toBeInTheDocument()
+})
+it('keeps the starter goal while configuring a new model and never auto-selects it', async () => {
+  state = { bank, model: local, profile: null }
+  vi.mocked(api.getTutorModel)
+    .mockResolvedValueOnce({ ...available, admin: true, options: [] })
+    .mockResolvedValue({ ...available, admin: true })
+  vi.mocked(api.saveTutorModel).mockResolvedValue({ ...enabled, admin: true })
+  render(<TutorPage />)
+  const goal = await screen.findByLabelText('说说你的年级和学习目标')
+  fireEvent.change(goal, { target: { value: '高二复习数列' } })
+  click('配置大模型 API')
+  const dialog = within(await screen.findByRole('dialog', { name: '家教模型' }))
+  expect(await dialog.findByRole('radio', { name: /仅本地/ })).toBeChecked()
+  expect(dialog.getAllByRole('radio')).toHaveLength(1)
+  for (const [name, path] of [
+    ['快速配置', '/settings/quick-setup'],
+    ['自定义连接', '/settings#connections'],
+    ['管理模型', '/settings#llm'],
+  ]) {
+    const link = dialog.getByRole('link', { name })
+    expect(link).toHaveAttribute('href', path)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
+  fireEvent.focus(window)
+  const choice = await dialog.findByRole('radio', { name: /tutor-test.*拍照诊断/ })
+  expect(choice).not.toBeChecked()
+  expect(btn('应用选择')).toBeDisabled()
+  expect(api.saveTutorModel).not.toHaveBeenCalled()
+  expect(document.body.innerHTML).not.toContain(options[0].id)
+  fireEvent.click(choice)
+  click('应用选择')
+  expect(await screen.findByText(/已配置 tutor-test · 支持解答图/)).toBeVisible()
+  expect(api.saveTutorModel).toHaveBeenCalledWith(options[0].id)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(goal).toHaveValue('高二复习数列')
+  expect(api.createCourse).not.toHaveBeenCalled()
+  expect(document.body.innerHTML).not.toContain(model.revision)
+})
+it('only offers permitted models to students and still asks for AI consent in practice', async () => {
+  state = { ...example(), model: local }
+  vi.mocked(api.getTutorModel).mockResolvedValue(available)
+  vi.mocked(api.saveTutorModel).mockResolvedValue(enabled)
+  vi.mocked(api.submitAttempt).mockRejectedValueOnce(new Error('暂时离线'))
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('练一练')
+  fireEvent.change(screen.getByLabelText('解题步骤'), { target: { value: '先数间隔' } })
+  click('AI 诊断')
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(await dialog.findByText(/请联系管理员/)).toBeVisible()
+  expect(dialog.queryByRole('link')).not.toBeInTheDocument()
+  fireEvent.click(dialog.getByRole('radio', { name: /tutor-test/ }))
+  click('应用选择')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(btn('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('解题步骤')).toHaveValue('先数间隔')
+  expect(api.submitAttempt).not.toHaveBeenCalled()
+  click('AI 诊断')
+  click('发送并诊断')
+  await waitFor(() =>
+    expect(api.submitAttempt).toHaveBeenCalledWith(
+      first.name,
+      -1,
+      { solution: '先数间隔', image: null, use_ai: true, model_revision: model.revision },
+      expect.any(String)
+    )
+  )
+})
+it('keeps unsent questions and note edits when AI setup changes or expires', async () => {
+  state = { ...example(), model: local }
+  vi.mocked(api.getTutorModel)
+    .mockResolvedValueOnce(available)
+    .mockResolvedValue({
+      ...enabled,
+      model: { ...model, revision: 'replacement' },
+    })
+  vi.mocked(api.saveTutorModel).mockResolvedValue(enabled)
+  vi.mocked(api.tutorChat).mockRejectedValueOnce(
+    Object.assign(new Error('模型已变更，请重新确认。'), { name: 'TutorModelChanged' })
+  )
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('问家教')
+  click('编辑笔记')
+  fireEvent.change(screen.getByLabelText('我的补充'), { target: { value: '这是一条草稿' } })
+  fireEvent.change(screen.getByLabelText('给数学家教发消息'), {
+    target: { value: '公差可以为负吗？' },
+  })
+  fireEvent.click(screen.getByLabelText('AI 答疑'))
+  fireEvent.click(await screen.findByRole('radio', { name: /tutor-test/ }))
+  click('应用选择')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByLabelText('AI 答疑')).not.toBeChecked()
+  expect(api.tutorChat).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByLabelText('AI 答疑'))
+  click('发送给 AI')
+  expect(await screen.findByText('模型已变更，请重新确认。')).toBeVisible()
+  expect(api.tutorChat).toHaveBeenCalledWith(
+    first.name,
+    '公差可以为负吗？',
+    true,
+    expect.any(String),
+    model.revision
+  )
+  expect(await screen.findByRole('radio', { name: /tutor-test/ })).toBeChecked()
+  click('确认当前模型')
+  expect(api.saveTutorModel).toHaveBeenCalledOnce()
+  expect(screen.getByLabelText('AI 答疑')).not.toBeChecked()
+  expect(screen.getByLabelText('我的补充')).toHaveValue('这是一条草稿')
+  expect(screen.getByLabelText('给数学家教发消息')).toHaveValue('公差可以为负吗？')
+  expect(api.tutorChat).toHaveBeenCalledOnce()
+  expect(api.noteUpdate).not.toHaveBeenCalled()
+})
+it('does not retry AI grading or discard text after a revoked model falls back to local mode', async () => {
+  vi.mocked(api.getTutorModel).mockResolvedValue({ ...available, options: [] })
+  vi.mocked(api.submitAttempt).mockRejectedValueOnce(
+    Object.assign(new Error('模型已不可用。'), { name: 'TutorModelChanged' })
+  )
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('练一练')
+  fireEvent.change(screen.getByLabelText('解题步骤'), { target: { value: '第一项算起' } })
+  fireEvent.click(screen.getByRole('radio', { name: /A\s*选项甲/ }))
+  click('AI 诊断')
+  click('发送并诊断')
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(await dialog.findByText('模型已不可用。')).toBeVisible()
+  expect(await dialog.findByRole('radio', { name: /仅本地/ })).toBeChecked()
+  click('继续本地学习')
+  expect(btn('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('解题步骤')).toHaveValue('第一项算起')
+  expect(screen.getByRole('radio', { name: /A\s*选项甲/ })).toBeChecked()
+  expect(api.submitAttempt).toHaveBeenCalledOnce()
+  expect(api.saveTutorModel).not.toHaveBeenCalled()
+})
+it('resets a pending choice if that option disappears while in Settings', async () => {
+  state = { bank, model: local, profile: null }
+  vi.mocked(api.getTutorModel)
+    .mockResolvedValueOnce(available)
+    .mockResolvedValue({
+      ...available,
+      options: [{ ...options[0], id: 'different-id' }],
+    })
+  render(<TutorPage />)
+  await screen.findByText('生成学习地图')
+  click('配置大模型 API')
+  fireEvent.click(await screen.findByRole('radio', { name: /tutor-test/ }))
+  expect(btn('应用选择')).toBeEnabled()
+  fireEvent.focus(window)
+  await waitFor(() => expect(btn('刷新列表')).toBeEnabled())
+  expect(screen.getByRole('radio', { name: /tutor-test/ })).not.toBeChecked()
+  expect(screen.getByRole('radio', { name: /仅本地/ })).toBeChecked()
+  expect(btn('应用选择')).toBeDisabled()
+  expect(api.saveTutorModel).not.toHaveBeenCalled()
+})
+it('blocks duplicate model saves, dialog dismissal, and focus refresh until the choice is confirmed', async () => {
+  state = { bank, model: local, profile: null }
+  vi.mocked(api.getTutorModel).mockResolvedValue(available)
+  let finish!: () => void
+  vi.mocked(api.saveTutorModel).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = () => resolve(enabled)
+      })
+  )
+  render(<TutorPage />)
+  await screen.findByText('生成学习地图')
+  click('配置大模型 API')
+  fireEvent.click(await screen.findByRole('radio', { name: /tutor-test/ }))
+  click('应用选择')
+  expect(btn('保存中…')).toBeDisabled()
+  expect(btn('刷新列表')).toBeDisabled()
+  expect(btn('关闭')).toBeDisabled()
+  expect(btn('取消')).toBeDisabled()
+  fireEvent.click(btn('保存中…'))
+  fireEvent.focus(window)
+  fireEvent.click(screen.getByRole('dialog'))
+  expect(screen.getByRole('dialog')).toBeVisible()
+  expect(api.getTutorModel).toHaveBeenCalledOnce()
+  expect(api.saveTutorModel).toHaveBeenCalledOnce()
+  await act(async () => {
+    finish()
+  })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(btn('切换模型')).toBeVisible()
+})
+it.each([true, false])(
+  'shows safe setup guidance for an incomplete connection, administrator = %s',
+  async admin => {
+    state = { bank, model: local, profile: null }
+    vi.mocked(api.getTutorModel).mockResolvedValue({ ...available, admin })
+    vi.mocked(api.saveTutorModel).mockRejectedValueOnce(
+      Object.assign(new Error('sensitive-details'), { name: 'TutorModelUnavailable' })
+    )
+    render(<TutorPage />)
+    await screen.findByText('生成学习地图')
+    click('配置大模型 API')
+    fireEvent.click(await screen.findByRole('radio', { name: /tutor-test/ }))
+    click('应用选择')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      admin ? '检查大模型 API、密钥和模型名称' : '联系管理员'
+    )
+    expect(document.body.innerHTML).not.toContain('sensitive-details')
+    expect(btn('应用选择')).toBeDisabled()
+    expect(api.saveTutorModel).toHaveBeenCalledOnce()
+  }
+)
+it('hides configuration errors and reconciles an uncertain save before enabling another change', async () => {
+  vi.mocked(api.getTutorModel)
+    .mockRejectedValueOnce(new Error('sensitive-details'))
+    .mockResolvedValueOnce(enabled)
+    .mockResolvedValue(available)
+  vi.mocked(api.saveTutorModel).mockRejectedValueOnce(new Error('sensitive-details'))
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('家教模型')
+  expect(await screen.findByText(/无法读取可用模型/)).toBeVisible()
+  expect(document.body.innerHTML).not.toContain('sensitive-details')
+  click('刷新列表')
+  fireEvent.click(await screen.findByRole('radio', { name: /仅本地/ }))
+  click('应用选择')
+  expect(await screen.findByText(/未能确认模型选择/)).toBeVisible()
+  expect(document.body.innerHTML).not.toContain('sensitive-details')
+  expect(api.saveTutorModel).toHaveBeenCalledWith('')
+  expect(btn('应用选择')).toBeDisabled()
+  click('刷新列表')
+  await waitFor(() => expect(btn('刷新列表')).toBeEnabled())
+  expect(screen.getByRole('radio', { name: /仅本地/ })).toBeChecked()
+  click('取消')
+  expect(btn('配置大模型 API')).toBeVisible()
 })
 it('follows the Obsidian practice link and shows a local assessment with a new recommendation', async () => {
   window.history.replaceState(
@@ -257,10 +495,18 @@ it('keeps unsent text on failure and reuses the same id for a retry, with local 
   state = { ...example(), current: { ...example().current, note: '这是保存后的结论' } }
   click('发送')
   await screen.findByText('这是保存后的结论')
-  expect(api.tutorChat).toHaveBeenNthCalledWith(2, '等差数列', '我发现公差可以小于零', false, id)
+  expect(api.tutorChat).toHaveBeenNthCalledWith(
+    2,
+    '等差数列',
+    '我发现公差可以小于零',
+    false,
+    id,
+    undefined
+  )
   expect(input).toHaveValue('')
   fireEvent.click(screen.getByLabelText('AI 答疑'))
-  expect(screen.getByText(/models.example/)).toBeVisible()
+  expect(screen.getByText(/交给 tutor-test/)).toBeVisible()
+  expect(document.body.innerHTML).not.toContain(model.revision)
 })
 it('lets students edit notes and read external updates without overwriting another edit', async () => {
   vi.mocked(api.noteUpdate).mockRejectedValueOnce(new Error('请先合并'))

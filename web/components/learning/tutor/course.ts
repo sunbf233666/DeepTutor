@@ -76,6 +76,13 @@ export type Snapshot = Course | (Base & { profile: null })
 export type View = 'learn' | 'practice' | 'chat' | 'review'
 export type Tool = 'collection' | 'papers' | 'map' | 'vault' | 'profile'
 
+export const localModel: TutorModel = { configured: false, name: '', revision: '', vision: false }
+
+export const modelButton = (model: TutorModel) => (model.configured ? '切换模型' : '配置大模型 API')
+
+export const modelIdentity = ({ configured, revision, name, vision }: TutorModel) =>
+  JSON.stringify([configured, revision, name, vision])
+
 export function syncWarning(vault: Vault) {
   if (vault.error) return vault.error
   if (vault.conflicts?.length) return '两端都有修改，请合并笔记'

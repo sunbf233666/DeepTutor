@@ -44,11 +44,11 @@ REVIEW = {
 
 @pytest.fixture(autouse=True)
 def model(monkeypatch):
-    # Keep the suite offline even when a launcher-specific model is configured.
+    # Keep model calls offline and independent of the account catalog.
     monkeypatch.setattr(
         tutor_runtime, "current_model", lambda: SimpleNamespace(model="fake", binding="openai")
     )
-    monkeypatch.setattr(llm, "supports_vision", lambda *_: True)
+    monkeypatch.setattr(tutor_runtime, "vision_supported", lambda: True)
     complete = AsyncMock(return_value=json.dumps(REVIEW))
     monkeypatch.setattr(tutor_runtime, "complete", complete)
     return complete
@@ -520,7 +520,7 @@ async def test_never_sends_external_urls_images_without_opt_in_or_to_text_models
     ):
         result = await assess_solution(question=QUESTION, image=image, solution="", use_ai=opted_in)
         assert result["verdict"] == "ungraded"
-    monkeypatch.setattr(llm, "supports_vision", lambda *_: False)
+    monkeypatch.setattr(tutor_runtime, "vision_supported", lambda: False)
     assert model_capabilities() == {"configured": True, "vision": False}
     result = await assess_solution(
         question=QUESTION, image=_image("JPEG"), solution="", use_ai=True

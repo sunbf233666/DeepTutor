@@ -21,6 +21,7 @@ from deeptutor.services.practice import tutor_bank as bank
 from deeptutor.services.practice import (
     tutor_coach,
     tutor_image,
+    tutor_runtime,
 )
 from deeptutor.services.practice import tutor_plan as plan
 from deeptutor.services.practice import tutor_registration as registration
@@ -40,9 +41,41 @@ def student(tmp_path, monkeypatch):
     monkeypatch.setattr(bank, "textbook", lambda name: None)
     monkeypatch.setattr(store, "current_workspace_id", lambda: "study-1")
     monkeypatch.setattr(store, "get_current_user", lambda: SimpleNamespace(is_admin=True))
-    monkeypatch.setattr(
-        store, "_model", lambda: {"configured": False, "vision": False, "name": "", "host": ""}
-    )
+    from deeptutor.services.config import provider_runtime
+    from deeptutor.services.config.model_catalog import ModelCatalogService
+
+    catalog = {
+        "services": {
+            "llm": {
+                "profiles": [
+                    {
+                        "id": "private-profile",
+                        "name": "https://example.invalid/v1",
+                        "binding": "custom",
+                        "api_key": "example-only-test-secret",
+                        "base_url": "https://example.invalid/v1",
+                        "models": [
+                            {
+                                "id": "private-id",
+                                "model": "study",
+                                "capabilities": {"vision": True},
+                            },
+                            {
+                                "id": "private-id2",
+                                "model": "text-only",
+                                "capabilities": {"vision": False},
+                            },
+                        ],
+                    }
+                ]
+            }
+        }
+    }
+    service = ModelCatalogService(path=tmp_path / "models.json")
+    monkeypatch.setattr(service, "load", lambda: catalog)
+    monkeypatch.setattr(provider_runtime, "get_model_catalog_service", lambda: service)
+    monkeypatch.setattr("deeptutor.services.config.get_model_catalog_service", lambda: service)
+    monkeypatch.setattr(tutor_runtime, "current_workspace_id", lambda: "study-1")
     monkeypatch.setenv("DEEPTUTOR_TUTOR_PUBLIC_URL", "http://localhost:3785/learning/tutor?other=1")
     app = FastAPI()
     app.include_router(router, prefix="/course")
@@ -57,6 +90,14 @@ def create(client):
     response = client.post("/course/profile", json={"goal": "我是高二学生，想补一补等差数列"})
     assert response.status_code == 200
     return response.json()
+
+
+def choose(client, index=0):
+    view = client.get("/course/model").json()
+    choice = view["options"][index]["id"]
+    response = client.put("/course/model", json={"id": choice})
+    assert response.status_code == 200
+    return response.json()["model"]["revision"]
 
 
 def attempt(client, solution="C", **fields):
@@ -213,6 +254,65 @@ def test_mistakes_group_by_question_and_only_change_on_assessed_answers(student)
     assert store.create("我是高三")["mistakes"][0]["misses"] == 2
 
 
+def test_only_selected_model_receives_a_confirmed_chat_or_diagnosis(student, monkeypatch):
+    from deeptutor.services.llm import factory
+
+    model = AsyncMock(return_value=json.dumps({"reply": "代入首项试试。", "status": "question"}))
+    monkeypatch.setattr(factory, "complete_with_config", model)
+    options = student.get("/course/model")
+    assert options.headers["cache-control"] == "private, no-store"
+    assert not options.json()["model"]["configured"]
+    assert options.json()["selected"] == ""
+    for secret in (
+        "base_url",
+        "example.invalid",
+        "host",
+        "example-only-test-secret",
+        "private-profile",
+        "private-id",
+    ):
+        assert secret not in options.text
+    assert student.put("/course/model", json={"id": "", "api_key": "override"}).status_code == 422
+    assert student.put("/course/model", json={"id": "not-an-option"}).status_code == 409
+    first = choose(student)
+    assert create(student)["model"]["revision"] == first
+    assert not chat(student, "提示").json()["addition"]
+    assert chat(student, "如何求第六项？", use_ai=True).status_code == 409
+    conflict = attempt(student, "B", use_ai=True)
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "tutor_model_changed"
+    assert store.state()["recent"] == []
+    model.assert_not_awaited()
+    result = chat(student, "能举例说明吗？", use_ai=True, model_revision=first).json()
+    assert result["source"] == "model" and "代入" in result["reply"]
+    assert model.await_args.args[0].model == "study"
+    model.reset_mock()
+    second = choose(student, 1)
+    for key in (first, "x" * 64):
+        stale = chat(student, "提示", use_ai=True, model_revision=key)
+        assert stale.status_code == 409
+        assert stale.json()["detail"]["code"] == "tutor_model_changed"
+        assert attempt(student, "B", use_ai=True, model_revision=key).status_code == 409
+    model.assert_not_awaited()
+    assert store.state()["current"]["attempts"] == 0
+    model.return_value = json.dumps(
+        {
+            "verdict": "correct",
+            "feedback": "读题正确",
+            "steps": ["核对第六项"],
+            "next_hint": "思考项数",
+            "evidence": [{"topic": TOPIC, "score": 1, "source": "text", "quote": "B"}],
+        }
+    )
+    result = attempt(student, "B", use_ai=True, model_revision=second).json()
+    assert result["verdict"] == "correct"
+    assert model.await_args.args[0].model == "text-only"
+    assert student.put("/course/model", json={"id": ""}).is_success
+    assert not store.state()["model"]["configured"]
+    assert chat(student, "解释一下", use_ai=True, model_revision=second).status_code == 409
+    assert len(store.state()["recent"]) == 1
+
+
 def test_model_only_updates_substantiated_skills(student, monkeypatch):
     create(student)
     assessor = AsyncMock(
@@ -226,7 +326,9 @@ def test_model_only_updates_substantiated_skills(student, monkeypatch):
         }
     )
     monkeypatch.setattr(tutor_coach, "assess_solution", assessor)
-    result = attempt(student, "a6=5+6d\n答案：C", use_ai=True).json()
+    result = attempt(
+        student, "a6=5+6d\n答案：C", use_ai=True, model_revision=choose(student)
+    ).json()
     assert [r["after"] for r in result["changes"]] == [67, 33]
     assert result["recommendation"]["topic"] == "数列通项"
     assert result["recommendation"]["id"] != -1
@@ -376,6 +478,7 @@ def test_image_consent_validation_and_privacy(student, monkeypatch):
     files = {"image": ("test.jpg", buf.getvalue(), "image/jpeg")}
     assert student.post("/course/attempt", data=data, files=files).status_code == 422
     data["use_ai"] = "true"
+    data["model_revision"] = choose(student)
     assert (
         student.post(
             "/course/attempt", data=data, files={"image": ("fake.png", b"fake")}

@@ -7362,6 +7362,24 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/question-notebook/practice/tutor/model": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /** Math Model Options */
+    readonly get: operations["math_model_options_api_question_notebook_practice_tutor_model_get"];
+    /** Select Math Model */
+    readonly put: operations["select_math_model_api_question_notebook_practice_tutor_model_put"];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/question-notebook/practice/tutor/note": {
     readonly parameters: {
       readonly query?: never;
@@ -12961,6 +12979,11 @@ export interface components {
     readonly Body_assess_math_attempt_api_question_notebook_practice_tutor_attempt_post: {
       /** Image */
       readonly image?: string | null;
+      /**
+       * Model Revision
+       * @default
+       */
+      readonly model_revision: string;
       /** Question Id */
       readonly question_id: number;
       /**
@@ -18869,6 +18892,11 @@ export interface components {
       /** Message */
       readonly message: string;
       /**
+       * Model Revision
+       * @default
+       */
+      readonly model_revision: string;
+      /**
        * Request Id
        * Format: uuid
        */
@@ -18880,6 +18908,11 @@ export interface components {
        * @default false
        */
       readonly use_ai: boolean;
+    };
+    /** TutorModelChoice */
+    readonly TutorModelChoice: {
+      /** Id */
+      readonly id: string;
     };
     /** TutorNote */
     readonly TutorNote: {
@@ -20380,6 +20413,7 @@ export type SchemaTurnRequest = components["schemas"]["TurnRequest"];
 export type SchemaTurnStatus = components["schemas"]["TurnStatus"];
 export type SchemaTurnSummary = components["schemas"]["TurnSummary"];
 export type SchemaTutorMessage = components["schemas"]["TutorMessage"];
+export type SchemaTutorModelChoice = components["schemas"]["TutorModelChoice"];
 export type SchemaTutorNote = components["schemas"]["TutorNote"];
 export type SchemaTutorProfile = components["schemas"]["TutorProfile"];
 export type SchemaUiSettingsUpdate = components["schemas"]["UISettingsUpdate"];
@@ -36826,6 +36860,76 @@ export interface operations {
     readonly requestBody: {
       readonly content: {
         readonly "application/json": components["schemas"]["TutorMessage"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly math_model_options_api_question_notebook_practice_tutor_model_get: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path?: never;
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly select_math_model_api_question_notebook_practice_tutor_model_put: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path?: never;
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["TutorModelChoice"];
       };
     };
     readonly responses: {

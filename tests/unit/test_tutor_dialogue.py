@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from deeptutor.services import llm
+from deeptutor.services.practice import tutor_runtime
 from deeptutor.services.practice.tutor_dialogue import chat_about
 
 
@@ -30,7 +30,7 @@ def _card(name="等差数列", chapter="数列"):
 @pytest.fixture(autouse=True)
 def model(monkeypatch):
     complete = AsyncMock(return_value=json.dumps({"reply": "把 n=1 代入验算。", "status": "idea"}))
-    monkeypatch.setattr(llm, "complete", complete)
+    monkeypatch.setattr(tutor_runtime, "complete", complete)
     return complete
 
 
