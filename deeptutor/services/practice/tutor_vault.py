@@ -259,12 +259,18 @@ def export_vault(root: Path, profile: dict, topics: list[dict], app_url: str) ->
         }
 
 
-def read_notes(root: Path, topics: list[dict]) -> dict[str, str]:
+def read_notes(
+    root: Path, topics: list[dict], *, conflicts: dict[str, str] | None = None
+) -> dict[str, str]:
     """Compute local edits without mutating the DB, manifest or any study page.
 
     Compare against both the exported baseline and the latest DB value. Apply
     the returned changes in the same learner transaction that read the topics.
     Re-export after committing to acknowledge the new baseline.
+
+    With a conflicts mapping, skip individual editing conflicts and collect
+    their messages by relative filename. Unsafe or unreadable paths and a bad
+    manifest always stop the import, even when partial sync is requested.
     """
     changes = {}
     with _vault(root) as (root, state):
@@ -278,14 +284,20 @@ def read_notes(root: Path, topics: list[dict]) -> dict[str, str]:
             if text is None:
                 continue  # deleting a file never deletes a learner's DB note
             managed, _ = _separate_properties(text, record)
-            header, local = _parts(managed)
-            app = (topic.get("note") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-            if local == app or _digest(local) == record.get("note"):
+            try:
+                header, local = _parts(managed)
+                app = (topic.get("note") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+                if local == app or _digest(local) == record.get("note"):
+                    continue
+                if header != record.get("header"):
+                    raise ValueError(f"「{name}」的生成区域有修改，请先恢复并将补充内容放在页末。")
+                if _digest(app) != record.get("note"):
+                    raise ValueError(f"「{name}」两端都有修改。请手动合并到同一版本后重试。")
+            except ValueError as exc:
+                if conflicts is None:
+                    raise
+                conflicts[rel] = str(exc)
                 continue
-            if header != record.get("header"):
-                raise ValueError(f"「{name}」的生成区域有修改，请先恢复并将补充内容放在页末。")
-            if _digest(app) != record.get("note"):
-                raise ValueError(f"「{name}」两端都有修改。请手动合并到同一版本后重试。")
             changes[name] = local
     return changes
 

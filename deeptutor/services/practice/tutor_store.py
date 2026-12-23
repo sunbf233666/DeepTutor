@@ -152,14 +152,19 @@ def create(goal: str) -> dict:
 
 def sync(*, read: bool = False) -> int:
     changes = {}
+    conflicts = {}
     if read:
         with record.connect(write=True) as db:
             profile = _profile(db)
             topics = _topics(db, profile, bank.questions())
-            changes = vault.read_notes(registration.vault_root(), topics)
+            changes = vault.read_notes(registration.vault_root(), topics, conflicts=conflicts)
             for name, note in changes.items():
                 record.note(db, name, note)
-    _sync(register=True)
+    # Recheck the on-disk pages and publish their current conflict list.
+    # An incomplete vault cannot be registered. Keep its existing connection.
+    _sync(register=not conflicts)
+    if conflicts and not changes:
+        raise ValueError(next(iter(conflicts.values())))
     return len(changes)
 
 
