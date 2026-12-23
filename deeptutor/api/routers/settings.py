@@ -1955,7 +1955,9 @@ async def test_mineru_connection(payload: MinerUSettingsUpdate):
 async def get_llm_options():
     if not get_current_user().is_admin:
         return allowed_llm_options()
-    return list_llm_options(get_model_catalog_service().load())
+    from deeptutor.services.model_selection.launcher import chat_catalog
+
+    return list_llm_options(chat_catalog(get_model_catalog_service().load()))
 
 
 @router.put("/catalog")

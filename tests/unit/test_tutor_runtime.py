@@ -8,6 +8,7 @@ import pytest
 
 from deeptutor.services import llm
 from deeptutor.services.llm import factory
+from deeptutor.services.model_selection import launcher
 from deeptutor.services.practice import tutor_runtime as runtime
 
 
@@ -18,7 +19,7 @@ def local(monkeypatch):
     monkeypatch.setenv("DEEPTUTOR_TUTOR_API_BASE", "https://model.example/v1/")
     monkeypatch.setenv("OPENAI_API_KEY", "untouched")
     user = SimpleNamespace(is_admin=True)
-    monkeypatch.setattr(runtime, "get_current_user", lambda: user)
+    monkeypatch.setattr(launcher, "get_current_user", lambda: user)
     monkeypatch.setattr(llm, "get_llm_config", lambda: "default")
     monkeypatch.setattr(llm, "complete", AsyncMock(return_value="native"))
     monkeypatch.setattr(factory, "complete_with_config", AsyncMock(return_value="tutor"))

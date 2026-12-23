@@ -92,6 +92,7 @@ def test_provider_only_reaches_the_api_env(script, tmp_path, capsys):
     script.os.environ["STUDY_API_KEY"] = "test-value"
     backend, frontend = script._environments(True)
     assert backend["DEEPTUTOR_TUTOR_MODEL"] == "study-model"
+    assert backend["DEEPTUTOR_TUTOR_CHAT"] == "1"
     assert backend["DEEPTUTOR_TUTOR_API_BASE"] == "https://provider.example/v1"
     assert backend["DEEPTUTOR_TUTOR_API_KEY"] == "test-value"
     assert "STUDY_API_KEY" not in backend
@@ -459,6 +460,7 @@ def test_demo_flag_combinations_and_fresh_persistent_sibling(script, running, tm
     )
     assert backend["DEEPTUTOR_TUTOR_API_KEY"] == "private-key"
     assert backend["DEEPTUTOR_TUTOR_MODEL"] == "study-model"
+    assert backend["DEEPTUTOR_TUTOR_CHAT"] == "1"
     assert backend["PATH"] == frontend["PATH"] == "runtime-path"
     assert frontend["NEXT_PUBLIC_API_BASE_EXTERNAL"] == script.API
     assert frontend["NEXT_PUBLIC_AUTH_ENABLED"] == "false"

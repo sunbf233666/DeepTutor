@@ -254,6 +254,14 @@ def get_llm_config() -> LLMConfig:
     if _LLM_CONFIG_CACHE is not None:
         return _LLM_CONFIG_CACHE
 
+    if os.environ.get("DEEPTUTOR_TUTOR_CHAT") == "1":
+        from deeptutor.services.model_selection.launcher import chat_config
+
+        temporary = chat_config()
+        if temporary:
+            # Keep this credential out of both the cross-user cache and OPENAI_*.
+            return temporary
+
     _LLM_CONFIG_CACHE = _get_llm_config_from_resolver()
     return _LLM_CONFIG_CACHE
 

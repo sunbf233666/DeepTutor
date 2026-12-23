@@ -237,6 +237,7 @@ def _environments(
         if WINDOWS:
             backend.pop(name.upper(), None)
         backend.update(settings)
+        backend["DEEPTUTOR_TUTOR_CHAT"] = "1"
     return backend, frontend
 
 
@@ -474,7 +475,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--codex-provider",
         action="store_true",
-        help="Use the custom Responses provider and its API key environment variable from ~/.codex/config.toml.",
+        help="Use the custom Responses provider in ~/.codex/config.toml for tutoring and for chat when no model is saved.",
     )
     parser.add_argument(
         "--stop", action="store_true", help="Stop this checkout's Windows tutor and its services."
