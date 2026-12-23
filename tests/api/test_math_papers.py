@@ -76,6 +76,13 @@ def test_unreadable_or_missing_questions_do_not_import(math_bank):
     assert client.get("/math-papers").json()["papers"] == []
 
 
+def test_derivative_monotonicity_includes_both_prerequisites():
+    labels = classify("已知函数 f(x) = x^3 - 3x，请用导数研究它的单调性。")
+    assert labels[0] == "导数与单调性"
+    assert {"导数运算", "函数单调性"} <= set(labels)
+    assert "导数与单调性" not in classify("判断函数在定义域上的单调性。")
+
+
 def test_topics_preserve_multiple_concepts():
     assert {"离心率", "椭圆标准方程", "直线与圆锥曲线"} <= set(
         classify("求椭圆的离心率，直线与椭圆相交。")

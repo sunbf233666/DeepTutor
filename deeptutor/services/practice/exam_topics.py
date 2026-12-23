@@ -137,7 +137,9 @@ def classify(text: str) -> list[str]:
         points.append("空间向量法")
     if "三角形面积" in points and "cos" in s:
         points.append("余弦定理")
-    if "函数单调性" in points and "三角函数单调性" not in points and ("ln" in s or "ex" in s):
+    if "函数单调性" in points and "导数运算" in points:
+        points.insert(0, "导数与单调性")
+    elif "函数单调性" in points and "三角函数单调性" not in points and ("ln" in s or "ex" in s):
         points.append("导数与单调性")
     if "球与多面体" in points or "线面角" in points or "圆与圆的位置关系" in points:
         points.sort(key=lambda name: name not in ("球与多面体", "线面角", "圆与圆的位置关系"))
