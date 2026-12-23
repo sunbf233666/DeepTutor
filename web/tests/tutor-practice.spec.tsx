@@ -1,0 +1,373 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PracticePanel } from '@/components/learning/tutor/PracticePanel'
+import type {
+  Assessment,
+  PracticePanelProps,
+  TutorQuestion,
+} from '@/components/learning/tutor/types'
+
+vi.mock('@/lib/practice-api', () => ({
+  mathImageUrl: (id: number) => '/images/' + id + '?dt_workspace=class',
+}))
+
+const question: TutorQuestion = {
+  id: -1,
+  title: '数列里的间隔',
+  kind: '单选题',
+  text: '从首项到第六项有几个间隔？',
+  options: ['4', '5', '6', '7'],
+  tags: ['等差数列', '数列通项'],
+  source: 'drill',
+  paper: '原创练习',
+  number: 1,
+  year: null,
+  verified: true,
+  tried: false,
+}
+const fill: TutorQuestion = {
+  ...question,
+  id: -2,
+  title: '反推公差',
+  text: '求公差。',
+  number: 2,
+  options: [],
+  kind: '填空题',
+}
+const exam: TutorQuestion = {
+  ...question,
+  id: 25,
+  title: '真题题图',
+  source: 'curated',
+  paper: '全国一卷',
+  year: 2026,
+  number: 3,
+  text: '',
+  options: [],
+}
+const own: TutorQuestion = {
+  ...exam,
+  id: 48,
+  title: '月考题图',
+  source: 'paper',
+  paper: '月考',
+  kind: '多选题',
+  verified: false,
+}
+const result: Assessment = {
+  question_id: -1,
+  verdict: 'partial',
+  feedback: '公差正确，注意间隔数。',
+  source: 'model',
+  steps: ['你正确计算了公差。', '从第 1 项到第 6 项只有五个间隔。'],
+  next_hint: '写出前六项再数间隔。',
+  changes: [
+    { name: '等差数列', before: null, after: 67 },
+    { name: '数列通项', before: 67, after: 50 },
+  ],
+  recommendation: { id: -2, topic: '等差数列', title: '反推公差', reason: '再练相邻项的关系。' },
+}
+function setup(overrides: Partial<PracticePanelProps> = {}) {
+  const props: PracticePanelProps = {
+    questions: [question, fill, exam, own],
+    topic: '等差数列',
+    activeId: -1,
+    submitting: false,
+    onSelect: vi.fn(),
+    onUploadPaper: vi.fn(),
+    onSubmit: vi.fn(async () => {}),
+    onFollow: vi.fn(),
+    model: { configured: true, vision: true, name: 'math-model', host: 'models.example' },
+    assessment: null,
+    ...overrides,
+  }
+  const view = render(<PracticePanel {...props} />)
+  return {
+    props,
+    update: (delta: Partial<PracticePanelProps>) => {
+      Object.assign(props, delta)
+      view.rerender(<PracticePanel {...props} />)
+    },
+    unmount: view.unmount,
+  }
+}
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const steps = () => screen.getByRole('textbox', { name: '解题步骤' })
+const change = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+const submit = async (name = '提交作答') => {
+  await act(async () => {
+    fireEvent.click(button(name))
+  })
+}
+const choose = (file: File) =>
+  fireEvent.change(screen.getByLabelText('拍照或上传'), { target: { files: [file] } })
+const photo = new File(['photo'], '解题过程.jpg', { type: 'image/jpeg' })
+let revoke: (url: string) => void
+beforeEach(() => {
+  revoke = vi.fn()
+  class PreviewURL extends URL {
+    static createObjectURL() {
+      return 'blob:preview'
+    }
+    static revokeObjectURL(url: string) {
+      revoke(url)
+    }
+  }
+  vi.stubGlobal('URL', PreviewURL)
+})
+afterEach(() => vi.unstubAllGlobals())
+
+it('selects a default, navigates the current source and sends uploads to the paper workflow', () => {
+  const { props, update } = setup({ activeId: null })
+  expect(props.onSelect).toHaveBeenCalledWith(question.id)
+  expect(screen.getByText(question.text)).toBeInTheDocument()
+  update({ activeId: question.id })
+  fireEvent.click(button('下一题'))
+  expect(props.onSelect).toHaveBeenLastCalledWith(fill.id)
+  update({ activeId: fill.id })
+  expect(button('下一题')).toBeDisabled()
+  change(screen.getByRole('combobox', { name: '切换练习题' }), '-1')
+  expect(props.onSelect).toHaveBeenLastCalledWith(question.id)
+  fireEvent.click(button(/精选真题/))
+  expect(props.onSelect).toHaveBeenLastCalledWith(exam.id)
+  update({ activeId: exam.id })
+  expect(screen.getByRole('img', { name: exam.title })).toHaveAttribute(
+    'src',
+    '/images/25?dt_workspace=class'
+  )
+  expect(screen.getByRole('option', { name: /全国一卷/ })).toBeInTheDocument()
+  expect(screen.getAllByRole('radio')).toHaveLength(4)
+  fireEvent.click(button('添加试卷'))
+  expect(props.onUploadPaper).toHaveBeenCalledOnce()
+})
+
+it('has a usable empty state with an import action', () => {
+  const { props } = setup({ activeId: null, questions: [] })
+  expect(screen.getByText(/暂无练习/)).toBeInTheDocument()
+  expect(props.onSelect).not.toHaveBeenCalled()
+  fireEvent.click(button('添加试卷'))
+  expect(props.onUploadPaper).toHaveBeenCalledOnce()
+})
+
+it('falls back to the question text and explains a failed crop', () => {
+  setup({ activeId: exam.id, questions: [{ ...exam, text: '数列满足首项等于 5。' }] })
+  fireEvent.error(screen.getByRole('img', { name: exam.title }))
+  expect(screen.getByText('数列满足首项等于 5。')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('题图加载失败')
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
+})
+
+it('submits selected option plus steps locally without silently switching to a model', async () => {
+  const { props } = setup()
+  expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  expect(button('提交作答')).toBeDisabled()
+  expect(screen.queryByLabelText('拍照或上传')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: /B\s*5/ }))
+  change(steps(), '  因为第六项减第一项。\n ')
+  await submit()
+  expect(props.onSubmit).toHaveBeenCalledWith({
+    solution: '因为第六项减第一项。\n答案：B',
+    image: null,
+    use_ai: false,
+  })
+})
+
+it('offers rear-camera capture and keeps the photo available in the current review', async () => {
+  const { props, update } = setup()
+  expect(screen.queryByLabelText('拍摄解答图')).not.toBeInTheDocument()
+  fireEvent.click(button('AI 诊断'))
+  const camera = screen.getByLabelText('拍摄解答图')
+  expect(camera).toHaveAttribute('capture', 'environment')
+  expect(camera).toHaveAttribute('accept', 'image/*')
+  fireEvent.change(camera, { target: { files: [photo] } })
+  await submit('发送并诊断')
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
+  update({ assessment: result })
+  fireEvent.click(screen.getByText('查看我的作答'))
+  expect(screen.getByAltText('解答图预览')).toHaveAttribute('src', 'blob:preview')
+  fireEvent.click(button('重新作答'))
+  update({ assessment: null })
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+})
+
+it('never carries a previous attachment into a newly selected AI service', async () => {
+  const { props, update } = setup()
+  fireEvent.click(button('AI 诊断'))
+  choose(photo)
+  update({ model: { ...props.model, host: 'other.example' } })
+  expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  expect(button('提交作答')).toBeDisabled()
+  fireEvent.click(button('AI 诊断'))
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+  expect(button('发送并诊断')).toBeDisabled()
+  change(steps(), '答案：B')
+  await submit('发送并诊断')
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '答案：B', image: null, use_ai: true })
+})
+
+it('blocks a duplicate submission while the first one is pending', async () => {
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => {
+    finish = resolve
+  })
+  const { props } = setup({ onSubmit: vi.fn(() => pending) })
+  change(steps(), '答案：B')
+  await submit()
+  expect(steps()).toBeDisabled()
+  expect(button('批改中…')).toBeDisabled()
+  fireEvent.click(button('批改中…'))
+  expect(props.onSubmit).toHaveBeenCalledOnce()
+  await act(async () => {
+    finish()
+    await pending
+  })
+  expect(button('提交作答')).toBeEnabled()
+})
+
+it('keeps the final answer unambiguous for fill-ins and preserves pasted work', async () => {
+  const { props } = setup({ activeId: fill.id })
+  const answer = screen.getByRole('textbox', { name: '最终答案' })
+  change(answer, '−3')
+  change(steps(), 'd=−3\n答案：−3')
+  expect(button('提交作答')).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('最终答案')
+  change(answer, '')
+  await submit()
+  expect(props.onSubmit).toHaveBeenLastCalledWith({
+    solution: 'd=−3\n答案：−3',
+    image: null,
+    use_ai: false,
+  })
+  change(answer, '-3')
+  change(steps(), 'x'.repeat(5999))
+  expect(button('提交作答')).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('6000')
+})
+
+it('allows multiple answer letters on unkeyed papers without promising local grades', async () => {
+  const { props } = setup({ activeId: own.id })
+  expect(screen.getByText(/不改变掌握度/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'C' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'A' }))
+  await submit()
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '答案：AC', image: null, use_ai: false })
+})
+
+it('requires opt-in for each new question and identifies the receiving model and host', async () => {
+  const { props, update } = setup()
+  fireEvent.click(button('AI 诊断'))
+  expect(screen.getByText(/math-model · models.example/)).toBeInTheDocument()
+  choose(photo)
+  expect(screen.getByAltText('解答图预览')).toHaveAttribute('src', 'blob:preview')
+  await submit('发送并诊断')
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
+  update({ activeId: fill.id })
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+  expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  expect(button('提交作答')).toBeDisabled()
+})
+
+it('does not send a photo when switching back to local review', async () => {
+  const { props } = setup()
+  fireEvent.click(button('AI 诊断'))
+  choose(photo)
+  fireEvent.click(button('本地核对'))
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+  expect(button('提交作答')).toBeDisabled()
+  change(steps(), '答案：B')
+  await submit()
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '答案：B', image: null, use_ai: false })
+})
+
+it('rejects unsupported and oversized photos, clears stale files, and removes previews', () => {
+  setup()
+  fireEvent.click(button('AI 诊断'))
+  choose(new File(['not-photo'], 'notes.pdf', { type: 'application/pdf' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('8 MB')
+  expect(button('发送并诊断')).toBeDisabled()
+  choose(photo)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  fireEvent.click(button('移除解答图'))
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+  choose(new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'large.jpg', { type: 'image/jpeg' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('8 MB')
+  expect(button('发送并诊断')).toBeDisabled()
+})
+
+it('stays local without a model or if an exam crop needs vision, and resets consent on a model change', () => {
+  const { props, update } = setup()
+  fireEvent.click(button('AI 诊断'))
+  update({ model: { ...props.model, host: 'other.example' } })
+  expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  update({ model: { ...props.model, vision: false } })
+  fireEvent.click(button('AI 诊断'))
+  expect(screen.queryByLabelText('拍照或上传')).not.toBeInTheDocument()
+  update({ activeId: exam.id })
+  expect(button('AI 诊断')).toBeDisabled()
+  update({ activeId: question.id, model: { configured: false, vision: false, name: '', host: '' } })
+  expect(button('AI 诊断')).toBeDisabled()
+  expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('preserves work and offers a retry on transport errors; ignores stale feedback', async () => {
+  const { props, update } = setup({
+    onSubmit: vi.fn().mockRejectedValueOnce(new Error('已断开连接')),
+  })
+  change(steps(), '答案：B')
+  await submit()
+  expect(screen.getByRole('alert')).toHaveTextContent('已断开连接')
+  expect(steps()).toHaveValue('答案：B')
+  update({ assessment: { ...result, question_id: fill.id }, submitting: true })
+  expect(screen.queryByText(result.feedback)).not.toBeInTheDocument()
+  expect(button('批改中…')).toBeDisabled()
+  expect(button('下一题')).toBeDisabled()
+  update({ submitting: false })
+  await submit()
+  expect(props.onSubmit).toHaveBeenCalledTimes(2)
+})
+
+it('displays step feedback, every mastery change, the next recommendation and a clean retry', () => {
+  const { props, update } = setup()
+  change(steps(), 'd=3')
+  update({ assessment: result })
+  expect(screen.getByText('部分正确')).toHaveFocus()
+  expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  expect(screen.getByText(result.steps[1])).toBeInTheDocument()
+  expect(screen.getByText(result.next_hint)).toBeInTheDocument()
+  const progress = within(screen.getByRole('group', { name: '掌握度变化' }))
+  expect(progress.getByText('待测')).toBeInTheDocument()
+  expect(progress.getByText('50%')).toBeInTheDocument()
+  expect(progress.getAllByText('67%')).toHaveLength(2)
+  fireEvent.click(button('练推荐题'))
+  expect(props.onFollow).toHaveBeenCalledWith(result.recommendation)
+  fireEvent.click(button('重新作答'))
+  expect(props.onSelect).toHaveBeenCalledWith(question.id)
+  update({ assessment: null })
+  expect(steps()).toHaveValue('')
+  expect(button('提交作答')).toBeDisabled()
+})
+
+it('lets students complete ungraded work without inventing mastery changes', () => {
+  const { update } = setup()
+  change(steps(), '先找相邻两项之差')
+  update({
+    assessment: {
+      ...result,
+      verdict: 'ungraded',
+      source: 'ungraded',
+      changes: [],
+      recommendation: null,
+      steps: [],
+    },
+  })
+  expect(screen.queryByRole('group', { name: '掌握度变化' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '练推荐题' })).not.toBeInTheDocument()
+  fireEvent.click(button('补充作答'))
+  update({ assessment: null })
+  expect(steps()).toHaveValue('先找相邻两项之差')
+})
