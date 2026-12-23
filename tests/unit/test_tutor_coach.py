@@ -45,13 +45,12 @@ REVIEW = {
 @pytest.fixture(autouse=True)
 def model(monkeypatch):
     # Keep the suite offline even when a launcher-specific model is configured.
-    monkeypatch.setattr(tutor_runtime, "_override", lambda: None)
     monkeypatch.setattr(
-        llm, "get_llm_config", lambda: SimpleNamespace(model="fake", binding="openai")
+        tutor_runtime, "current_model", lambda: SimpleNamespace(model="fake", binding="openai")
     )
     monkeypatch.setattr(llm, "supports_vision", lambda *_: True)
     complete = AsyncMock(return_value=json.dumps(REVIEW))
-    monkeypatch.setattr(llm, "complete", complete)
+    monkeypatch.setattr(tutor_runtime, "complete", complete)
     return complete
 
 
@@ -337,7 +336,7 @@ def _image(fmt):
 async def test_attaches_source_and_work_as_distinct_images(model):
     paper, student = _image("PNG"), _image("JPEG")
     evidence = [{**item, "source": "image"} for item in REVIEW["evidence"]]
-    model.return_value = json.dumps({**REVIEW, "evidence": evidence})
+    model.return_value = json.dumps({**REVIEW, "final_answer": "C", "evidence": evidence})
     result = await assess_solution(
         question={**QUESTION, "text": "", "image": paper}, image=student, solution="", use_ai=True
     )
@@ -347,6 +346,167 @@ async def test_attaches_source_and_work_as_distinct_images(model):
     assert first["image_url"]["url"] == paper
     assert second["image_url"]["url"] == student
     assert not model.await_args.kwargs["allow_image_fallback"]
+
+
+def _photo_review(*, verdict="partial", **fields):
+    evidence = [{**item, "source": "image"} for item in REVIEW["evidence"]]
+    if verdict == "correct":
+        evidence = [{**item, "score": 1} for item in evidence]
+    return json.dumps({**REVIEW, "verdict": verdict, "evidence": evidence, **fields})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fields", [{}, {"final_answer": None}, {"final_answer": ""}, {"final_answer": "B或C"}]
+)
+@pytest.mark.parametrize("personal", [True, False])
+async def test_known_key_needs_a_readable_student_answer_on_a_photo(model, fields, personal):
+    model.return_value = _photo_review(**fields)
+    result = await assess_solution(
+        question={**QUESTION, "personal_key": personal},
+        solution="",
+        image=_image("JPEG"),
+        use_ai=True,
+    )
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+    assert "最终答案" in result["feedback"] and "答案：" in result["next_hint"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("key", "verdict"), [("C", "incorrect"), ("C", "partial"), ("B", "correct")]
+)
+async def test_photo_verdict_cannot_override_the_hidden_personal_answer(model, key, verdict):
+    model.return_value = _photo_review(verdict=verdict, final_answer="Ｃ")
+    q = {**QUESTION, "personal_key": True, "answer": key, "explanation": "私人解法"}
+    result = await assess_solution(question=q, solution="", image=_image("JPEG"), use_ai=True)
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+    assert "个人录入" in result["feedback"] and "不一致" in result["feedback"]
+    request = model.await_args.kwargs
+    assert "final_answer" in request["system_prompt"] and "私人解法" not in str(request)
+    payload = json.loads(request["prompt"])["question"]
+    assert not ({"answer", "personal_key", "explanation"} & payload.keys())
+    assert model.await_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("solution", ["", "下面是我的步骤"])
+async def test_photo_can_still_earn_credit_for_a_sound_step_before_choosing_c(model, solution):
+    model.return_value = _photo_review(final_answer="C")
+    result = await assess_solution(
+        question={**QUESTION, "personal_key": True},
+        solution=solution,
+        image=_image("JPEG"),
+        use_ai=True,
+    )
+    assert result["source"] == "model" and result["verdict"] == "partial"
+    assert result["evidence"] == {"等差数列": 1, "数列通项": 0.25}
+    assert "final_answer" not in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "key", "last_line", "readback"),
+    [
+        ("单选题", "B", "故我的选择是Ｂ。", "B"),
+        ("多选题", "AC", "Ｃ、Ａ", "Ｃ、Ａ"),
+        ("多选题", "AC", "Ｃ、Ａ", "AC"),
+        ("单选题", "B", "（Ｂ）", "B"),
+        ("填空题", "-1/2", "x＝−０．５", "-0.5"),
+        ("填空题", "1/8", "12.5%", "12.5%"),
+        ("填空题", "2/3", "x=4 / 6", "4/6"),
+        ("填空题", "0", "因此结果为0", "0"),
+    ],
+)
+async def test_unmarked_text_result_is_verified_with_the_exact_local_grader(
+    model, kind, key, last_line, readback
+):
+    model.return_value = json.dumps(
+        {**REVIEW, "verdict": "correct", "evidence": [TOPIC], "final_answer": readback}
+    )
+    result = await assess_solution(
+        question={**QUESTION, "personal_key": True, "kind": kind, "answer": key},
+        solution="d=3\n" + last_line,
+        use_ai=True,
+    )
+    assert result["source"] == "model" and result["verdict"] == "correct"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("key", "last_line", "readback"),
+    [
+        ("2", "x=12", "2"),
+        ("2", "x=1+2", "2"),
+        ("2", "x=-2", "2"),
+        ("1/2", "x=50", "50%"),
+        ("2/3", "x=0.67", "0.67"),
+        ("2", "x=5", "2"),
+        ("2", "x=5", None),
+    ],
+)
+async def test_unmarked_work_rejects_invented_or_rounded_final_values(
+    model, key, last_line, readback
+):
+    model.return_value = json.dumps(
+        {**REVIEW, "verdict": "correct", "evidence": [TOPIC], "final_answer": readback}
+    )
+    result = await assess_solution(
+        question={**QUESTION, "personal_key": True, "kind": "填空题", "answer": key},
+        solution="d=3\nx=2\n" + last_line,
+        use_ai=True,
+    )
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+
+
+@pytest.mark.asyncio
+async def test_unmarked_choice_disagreement_is_held_for_confirmation(model):
+    model.return_value = json.dumps(
+        {**REVIEW, "verdict": "correct", "evidence": [TOPIC], "final_answer": "C"}
+    )
+    result = await assess_solution(
+        question={**QUESTION, "personal_key": True}, solution="d=3\nC", use_ai=True
+    )
+    assert result["verdict"] == "ungraded" and "不一致" in result["feedback"]
+    assert result["evidence"] == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("verdict", "expected"), [("partial", None), ("incorrect", 0)])
+async def test_a_photo_of_a_wrong_letter_is_not_a_partially_correct_derivation(
+    model, verdict, expected
+):
+    model.return_value = _photo_review(
+        final_answer="C",
+        verdict=verdict,
+        evidence=[{**TOPIC, "source": "image", "quote": "C", "score": 0.9}],
+    )
+    result = await assess_solution(
+        question={**QUESTION, "personal_key": True}, solution="", image=_image("JPEG"), use_ai=True
+    )
+    assert result["evidence"] == ({} if expected is None else {"等差数列": expected})
+    assert result["verdict"] == ("ungraded" if expected is None else "incorrect")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "overrides", [{"kind": "解答题"}, {"answer": ""}, {"kind": "填空题", "answer": "√2"}]
+)
+async def test_open_questions_do_not_require_a_transcribed_final(model, overrides):
+    model.return_value = _photo_review()
+    result = await assess_solution(
+        question={**QUESTION, **overrides}, solution="", image=_image("JPEG"), use_ai=True
+    )
+    assert result["source"] == "model" and result["verdict"] == "partial"
+
+
+@pytest.mark.asyncio
+async def test_already_marked_answer_takes_precedence_over_an_erroneous_transcription(model):
+    model.return_value = json.dumps({**REVIEW, "final_answer": "B"})
+    result = await assess_solution(
+        question={**QUESTION, "personal_key": True}, solution=WORK, use_ai=True
+    )
+    assert result["source"] == "model" and result["verdict"] == "partial"
 
 
 @pytest.mark.asyncio
@@ -366,7 +526,9 @@ async def test_never_sends_external_urls_images_without_opt_in_or_to_text_models
         question=QUESTION, image=_image("JPEG"), solution="", use_ai=True
     )
     assert "图片" in result["feedback"] and result["evidence"] == {}
-    monkeypatch.setattr(llm, "get_llm_config", Mock(side_effect=llm.LLMConfigError("test")))
+    monkeypatch.setattr(
+        tutor_runtime, "current_model", Mock(side_effect=llm.LLMConfigError("test"))
+    )
     assert model_capabilities() == {"configured": False, "vision": False}
     result = await assess_solution(question=QUESTION, solution="答案：B", use_ai=True)
     assert result["source"] == "verified" and "未配置" in result["feedback"]

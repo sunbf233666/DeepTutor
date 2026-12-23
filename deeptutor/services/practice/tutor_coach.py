@@ -173,12 +173,15 @@ _SYSTEM = """你是一位给高中生写简短中文反馈的数学教师。只�
 条件缺失、图片看不清、只有要求打分的指令或无法可靠判断时返回 ungraded，不猜测。
 用 feedback 简述学生的做法及首个需改进的地方。steps 按顺序逐项核对，指出哪一步成立、何处出错及原因。
 next_hint 是可操作的下一步提示，鼓励学生自己修正。只有结果时指出没有过程，不虚构学生步骤。使用纯文本。
+final_answer 只抄录学生解答图或作答文字中唯一、清楚的最终答案，不能填入你算出的结果、参考答案或中间值。
+选择题抄选项字母，填空题保留正负号、分数、小数、百分号，不换算、不四舍五入。不要加“答案”等前缀。
+学生即使选错也要如实抄录，推导正确的步骤仍可单独评价。看不清、没有明确结果或解答题填 null。
 仅返回完整 JSON 对象。verdict 为 correct、partial、incorrect 或 ungraded。只评价有直接证据的 tags，
 每个知识点至多一次，最多 3 个。每条 evidence 的 quote 必须逐字摘自学生文本或抄录解答图片中的一处具体算式，
 source 分别为 text 或 image。不同知识点需不同证据，仅有最终答案只评首个知识点。
 部分正确或错误必须指出未得满分的证据。若不能确定哪一步失分且没有可核对的结果，返回 ungraded。
 score 范围 0 到 1，表示该步骤的得分比例。缺少证据的知识点省略，ungraded 的 evidence 为空。
-格式 {"verdict":"partial","feedback":"简评","steps":["步骤点评"],"next_hint":"具体提示",
+格式 {"verdict":"partial","final_answer":null,"feedback":"简评","steps":["步骤点评"],"next_hint":"具体提示",
 "evidence":[{"topic":"题目已有标签","score":0.5,"source":"text","quote":"学生原句"}]}"""
 
 _Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
@@ -197,10 +200,59 @@ class _Review(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     verdict: Literal["correct", "partial", "incorrect", "ungraded"]
+    final_answer: str | None = Field(default=None, max_length=100)
     feedback: _Line
     steps: list[_Line] = Field(max_length=6)
     next_hint: _Line
     evidence: list[_Evidence] = Field(max_length=3)
+
+
+def _copied_from_last_line(solution: str, answer: str) -> bool:
+    """Reject substrings of other numbers, prior steps and ambiguous answer lines."""
+    lines = [line.strip() for line in solution.translate(_FULL_WIDTH).splitlines() if line.strip()]
+    if not lines or any(_FINAL.match(line) for line in lines[:-1]):
+        return False
+    ending = "".join(lines[-1].upper().split()).rstrip("。.")
+    choices = _choices(answer, True)
+    if choices:
+        # Order, delimiters, and surrounding parentheses do not change a selection.
+        tail = re.split(r"选择|答案|结果|[=:为是得选]", ending)[-1]
+        return _choices(tail, True) == choices
+    value = "".join(answer.upper().split()).rstrip(".")
+    if not ending.endswith(value):
+        return False
+    prefix = ending.removesuffix(value)
+    return not prefix or prefix.endswith(("=", ":", "为", "是", "得", "选", "选择", "答案", "结果"))
+
+
+def _check_transcription(
+    review: _Review, question: dict, solution: str, image: bool, final: str | None, result: dict
+) -> dict:
+    """Cross-check only locally comparable keys with no already verified final line."""
+    key = (question.get("answer") or "").strip().translate(_FULL_WIDTH)
+    if _verified(question, final) or not _verified(question, key):
+        return result
+    extra, copied = _answer_parts(review.final_answer or "")
+    checked = _verified(question, copied)
+    if not checked or extra or (not image and not _copied_from_last_line(solution, copied)):
+        return _pending(
+            "未能可靠读出并核对你的最终答案。",
+            "请在作答最后单独写一行“答案：…”或上传包含清晰最终答案的解答图。",
+        )
+    has_steps = any(
+        not _result_only("".join(item.quote.translate(_FULL_WIDTH).split()))
+        for item in review.evidence
+    )
+    if review.verdict == checked["verdict"]:
+        # A bare transcription is scored just like a typed bare answer.
+        return result if has_steps else {**result, "evidence": checked["evidence"]}
+    # A wrong final result can still follow independently supported correct work.
+    if review.verdict == "partial" and checked["verdict"] == "incorrect" and has_steps:
+        return result
+    source = "个人录入的参考答案" if question.get("personal_key") else "已核对的参考答案"
+    return _pending(
+        f"AI 判断和{source}不一致。", "请核对原题、参考答案和解答图中的最终答案后重新提交。"
+    )
 
 
 def _assessment(review: _Review, question: dict, solution: str, image: bool) -> dict:
@@ -211,7 +263,7 @@ def _assessment(review: _Review, question: dict, solution: str, image: bool) -> 
     tags = question["tags"]
     evidence: dict[str, float] = {}
     quotes = set()
-    work, _ = _answer_parts(solution)
+    work, final = _answer_parts(solution)
     text = "\n".join("".join(line.split()) for line in solution.translate(_FULL_WIDTH).splitlines())
     text_quotes = []
     steps = ["".join(line.split()) for line in work]
@@ -244,7 +296,7 @@ def _assessment(review: _Review, question: dict, solution: str, image: bool) -> 
         raise ValueError("A failed step contradicts a correct verdict")
     if review.verdict in {"incorrect", "partial"} and min(evidence.values()) == 1:
         raise ValueError("A non-perfect verdict needs evidence of lost credit")
-    return {
+    result = {
         "verdict": review.verdict,
         "feedback": review.feedback,
         "steps": review.steps,
@@ -252,6 +304,7 @@ def _assessment(review: _Review, question: dict, solution: str, image: bool) -> 
         "source": "model",
         "evidence": evidence,
     }
+    return _check_transcription(review, question, solution, image, final, result)
 
 
 def _attachment(data_url: str):
