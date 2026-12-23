@@ -1,9 +1,11 @@
 """Exercise the launcher without network, real subprocesses or user files."""
 
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, closing, nullcontext
+from hashlib import sha256
 import importlib.util
 from pathlib import Path
 import signal
+import sqlite3
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -307,3 +309,169 @@ def test_posix_process_is_its_own_session(script, monkeypatch):
     kwargs = script.subprocess.Popen.call_args.kwargs
     assert kwargs["start_new_session"] and kwargs["cwd"] == script.ROOT
     assert kwargs["stdout"] == kwargs["stderr"] == script.subprocess.DEVNULL
+
+
+@pytest.fixture
+def demo_source(script, tmp_path, monkeypatch):
+    """Two reviewed papers plus a personal upload, extra fields, tags and tables."""
+    from deeptutor.services.practice.exam_bank import DB_NAME, SCHEMA
+
+    path = tmp_path / "教材资源" / DB_NAME
+    path.parent.mkdir()
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(SCHEMA)
+        db.execute("INSERT INTO chapters VALUES(9,'private-volume',1,'private-title')")
+        db.executemany(
+            "INSERT INTO knowledge_points VALUES(?,9,?)",
+            [(1, "等差数列"), (2, "前n项和"), (3, "private-label")],
+        )
+        approved = {}
+        for n, name in enumerate(("甲卷", "乙卷", "private-upload"), 1):
+            digest = sha256(name.encode()).hexdigest()
+            paper = (n, 2024, name, f"导入试卷/{digest}.pdf", digest)
+            db.execute("INSERT INTO papers VALUES(?,?,?,?,?)", paper)
+            db.execute("INSERT INTO questions VALUES(?,?,1,'单选题',?,?)", (n, n, name, name))
+            db.execute("INSERT INTO question_images VALUES(?,?)", (n, name.encode()))
+            db.execute("INSERT INTO source_regions VALUES(?,1,1,0,0,20,30)", (n,))
+            db.execute("INSERT INTO question_knowledge VALUES(?,?,1)", (n, n))
+            if n < 3:
+                approved[digest] = script._paper_data(db, paper)[0]
+        db.executescript("""
+            ALTER TABLE questions ADD COLUMN private_notes TEXT DEFAULT 'private-note';
+            CREATE TABLE personal_answer_keys (question_id INTEGER,answer TEXT);
+            INSERT INTO personal_answer_keys VALUES(1,'private-answer');
+            CREATE TABLE attempts (solution TEXT);
+            INSERT INTO attempts VALUES('private-attempt');
+            CREATE TABLE settings (model TEXT);
+            INSERT INTO settings VALUES('private-model');
+        """)
+    monkeypatch.setattr(script, "_DEMO_PAPERS", approved)
+    return path
+
+
+def test_demo_uses_readonly_snapshot_and_excludes_private_data(script, demo_source, monkeypatch):
+    before = demo_source.read_bytes()
+    connect = Mock(wraps=sqlite3.connect)
+    monkeypatch.setattr(script, "sqlite3", SimpleNamespace(connect=connect, Error=sqlite3.Error))
+    backend, frontend = script._environments(False, demo=True)
+    home = Path(backend["DEEPTUTOR_HOME"])
+    target = Path(backend["DEEPTUTOR_MATH_BANK"])
+    assert connect.call_args_list == [
+        call(demo_source.as_uri() + "?mode=ro", uri=True),
+        call(":memory:"),
+        call(target),
+    ]
+    assert target.parent == home and list(home.iterdir()) == [target]
+    assert str(target) == frontend["DEEPTUTOR_MATH_BANK"]
+    assert str(home) == frontend["DEEPTUTOR_HOME"]
+    assert b"private-" not in target.read_bytes()
+    with closing(sqlite3.connect(target)) as db:
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT png FROM question_images ORDER BY question_id").fetchall() == [
+            ("甲卷".encode(),),
+            ("乙卷".encode(),),
+        ]
+        assert db.execute("SELECT 主考点 FROM 题目索引 ORDER BY 题目ID").fetchall() == [
+            ("等差数列",),
+            ("前n项和",),
+        ]
+        assert db.execute("SELECT COUNT(*) FROM source_regions").fetchone() == (2,)
+        objects = {r[0] for r in db.execute("SELECT name FROM sqlite_master")}
+        assert not objects & {"personal_answer_keys", "attempts", "settings"}
+        db.execute("UPDATE questions SET title='only in rehearsal'")
+        db.commit()
+    assert demo_source.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "DELETE FROM question_images WHERE question_id=1",
+        "UPDATE question_images SET png=x'1234' WHERE question_id=1",
+        "UPDATE questions SET search_text='private-solution' WHERE id=1",
+        "UPDATE question_knowledge SET knowledge_id=3 WHERE question_id=1",
+        "UPDATE question_knowledge SET knowledge_id=2 WHERE question_id=1",
+        "UPDATE papers SET sha256='private-digest' WHERE id=1",
+        "UPDATE papers SET pdf_path='private-path' WHERE id=1",
+    ],
+)
+def test_demo_skips_changed_or_incomplete_paper_only(script, demo_source, change, capsys):
+    with closing(sqlite3.connect(demo_source)) as db:
+        db.execute(change)
+        db.commit()
+    env = script._demo_environment()
+    output = capsys.readouterr().out
+    assert "1 套高考真题" in output and "跳过" in output and "private-" not in output
+    with closing(sqlite3.connect(env["DEEPTUTOR_MATH_BANK"])) as db:
+        assert db.execute("SELECT name FROM papers").fetchall() == [("乙卷",)]
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_no_fallback_to_original_bank_and_textbooks_still_available(
+    script, tmp_path, missing, monkeypatch, capsys
+):
+    from deeptutor.services.practice import exam_bank, tutor_bank
+
+    resources = tmp_path / "教材资源"
+    original = resources / exam_bank.DB_NAME
+    textbook = resources / "高中数学·人教A版/普通高中教科书·数学（A版）选择性必修 第二册.pdf"
+    textbook.parent.mkdir(parents=True)
+    textbook.write_bytes(b"book")
+    if not missing:
+        original.write_bytes(b"damaged-private-bank")
+    env = script._demo_environment()
+    assert "0 套高考真题" in capsys.readouterr().out
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    for module in (exam_bank, tutor_bank):
+        monkeypatch.setattr(module, "get_current_user", lambda: SimpleNamespace(is_admin=True))
+        monkeypatch.setattr(module, "current_workspace_id", lambda: "")
+    bank = exam_bank.bank_path()
+    assert bank.parent == Path(env["DEEPTUTOR_HOME"]) and not bank.exists()
+    assert tutor_bank.textbook("等差数列") == (textbook, 17)
+    assert exam_bank.catalog(bank)["papers"] == []
+    assert bank.is_file()
+    assert (not original.exists()) if missing else original.read_bytes() == b"damaged-private-bank"
+
+
+def test_demo_flag_combinations_and_fresh_persistent_sibling(script, running, tmp_path, capsys):
+    config_file(tmp_path)
+    script.os.environ.update(
+        PATH="runtime-path",
+        DEEPTUTOR_HOME="private-home",
+        DEEPTUTOR_MATH_BANK="private-bank",
+        STUDY_API_KEY="private-key",
+        DEEPTUTOR_TUTOR_MODEL="private-model",
+        NEXT_PUBLIC_API_BASE_EXTERNAL="private-url",
+        POCKETBASE_URL="private-server",
+        NEXT_PUBLIC_AUTH_ENABLED="true",
+    )
+    before = dict(script.os.environ)
+    assert script.main(["--demo", "--codex-provider", "--no-browser"]) == 0
+    launcher._open_frontend_in_browser.assert_not_called()
+    backend, frontend = [c.args[1] for c in script._start.call_args_list]
+    home = Path(backend["DEEPTUTOR_HOME"])
+    assert (
+        home.is_dir()
+        and home.parent == script.ROOT.parent
+        and home.name.startswith("数学家教彩排-")
+    )
+    assert backend["DEEPTUTOR_TUTOR_API_KEY"] == "private-key"
+    assert backend["DEEPTUTOR_TUTOR_MODEL"] == "study-model"
+    assert backend["PATH"] == frontend["PATH"] == "runtime-path"
+    assert frontend["NEXT_PUBLIC_API_BASE_EXTERNAL"] == script.API
+    assert frontend["NEXT_PUBLIC_AUTH_ENABLED"] == "false"
+    assert "private-" not in str(frontend)
+    output = capsys.readouterr().out
+    assert output.startswith("彩排模式每次运行都会新建文件夹") and str(home) in output
+    assert "private-" not in output
+    (home / "student-note").write_text("preserve", encoding="utf-8")
+    second, _ = script._environments(False, demo=True)
+    assert "private-" not in str(second)
+    other = Path(second["DEEPTUTOR_HOME"])
+    assert other.is_dir() and other != home and list(other.iterdir()) == []
+    assert (home / "student-note").read_text(encoding="utf-8") == "preserve"
+    assert script.os.environ == before
+    default, _ = script._environments(False)
+    assert default["DEEPTUTOR_HOME"] == str(script.ROOT)
+    assert default["DEEPTUTOR_MATH_BANK"] == "private-bank"

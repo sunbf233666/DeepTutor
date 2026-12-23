@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
+from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
+from tempfile import mkdtemp
 from threading import Event
 import time
 import tomllib
@@ -25,6 +29,128 @@ API = f"http://{HOST}:{API_PORT}"
 PAGE = f"http://{HOST}:{WEB_PORT}/learning/tutor"
 START_URL = PAGE + "?dt_workspace="
 WINDOWS = sys.platform == "win32"
+
+# Original PDF digest -> fingerprint of the exported fields. Three approved
+# papers share the upload directory with private imports, so paths, names and
+# years alone cannot identify safe records. Never export an unreviewed edit.
+_DEMO_PAPERS = {
+    # 2020 浙江卷 (22)
+    "a7f6a199abda893b556d769f4d27f9db6104c99d49ecdcb5c62140edb130a8c7": "2fe859e332736fd8b50be17d03591bda4f8e96dad111107a4346beb7d6e6d26f",
+    # 2021 浙江卷 (22)
+    "0fe0cb5edd91dc862b8453ba7ec705ea7d0029a28847c993c381cc0be6241e25": "58e1a45560d51df9f9b24b81983d680ef42b8bdc7b6cb1c5d002000c40fce20b",
+    # 2022 浙江卷 (22)
+    "9f30d4382c8bc67e6b4051ef76526de22a8838211d0a9b353582dc73205d481f": "6d1385ff16b2bb07a51f2e33a6af75bab63f28204c01ced10a86855f0fb96fb2",
+    # 2023 新课标Ⅰ卷 (22)
+    "009f7fc761e05596dafc29c8714481725deec40e37e09ef90b5cbef85157e848": "14fe15319c8f33ea6ce0d29e7d90496eab20eda69a53882f069750dc2941892e",
+    # 2024 新课标Ⅰ卷 (19)
+    "76b353a6cc76e01840a3f2092a57bcdccd8c26ecdb598562d3d670729c13720b": "f14499067fe44dd4af5aed33cfaa30020eb7f903822c2d4b72e4c4df8427d58c",
+    # 2025 全国一卷 (19)
+    "221aeea90ccb7fb26c181693d06618170931038a73732c1018b02aa7feb4379a": "158141bf692de2e2b7219dda908367932fb0bef23382aa5174f8bd0cf4a2f4e8",
+    # 2026 全国一卷 (19)
+    "6a6cef2b2392f212a563ed4594a1e44c965bfcb585ec5ae35895afcd86991ac5": "775d54c2ecbb1537ddf6d93efd6e2ec92fa7541bbb6b64ee1bff697e7834bc01",
+    # 2024 新课标Ⅱ卷 (19)
+    "0c36577fb1b30822ae1108ae56fa6ff37edc368d62441bf36d857e458b9a9e1c": "bb0c375ee225bfec2ed6b73a9300953ed9d5ad935f96960d12e1c8d8984223af",
+    # 2026 全国二卷 (19)
+    "9dd89bf36ada151e3afba9fababb9bea363f8a05d7afd82034b22db9f089a1ee": "86d90b2962486eb21a6bc00a5ab3ffecfc1c24cec83db690a15804d105098fbb",
+    # 2026 北京卷 (21)
+    "48b32fe2eb1fb0256925d64ee8cd7a47e0ad12619764e1418218ee1732e3fbb3": "6ce9e9ef11f29a95b04703229e1e4c490afac145c70b242ed20a6f5c41415426",
+}
+
+
+def _paper_data(source, paper):
+    """Fingerprint all retained columns, including images and assigned curriculum labels."""
+    key = (paper[0],)
+    questions = source.execute(
+        """SELECT q.id,q.paper_id,q.number,q.kind,q.title,q.search_text,i.png
+           FROM questions q JOIN question_images i ON i.question_id=q.id
+           WHERE q.paper_id=? ORDER BY q.id""",
+        key,
+    ).fetchall()
+    regions = source.execute(
+        """SELECT r.question_id,r.part,r.page,r.x0,r.y0,r.x1,r.y1
+           FROM source_regions r JOIN questions q ON r.question_id=q.id
+           WHERE q.paper_id=? ORDER BY r.question_id,r.part""",
+        key,
+    ).fetchall()
+    tags = source.execute(
+        """SELECT r.question_id,k.name,r.is_primary
+           FROM question_knowledge r JOIN questions q ON r.question_id=q.id
+           JOIN knowledge_points k ON r.knowledge_id=k.id
+           WHERE q.paper_id=? ORDER BY r.question_id,k.name COLLATE BINARY""",
+        key,
+    ).fetchall()
+    text = [(*q[:-1], sha256(q[-1]).hexdigest()) for q in questions]
+    payload = json.dumps([paper, text, regions, tags], separators=(",", ":"))
+    return sha256(payload.encode()).hexdigest(), questions, regions, tags
+
+
+def _demo_bank(path: Path, destination: Path) -> tuple[int, int]:
+    """Read one snapshot. Only the clean in-memory database reaches disk."""
+    from deeptutor.services.practice.exam_bank import SCHEMA, _seed
+
+    if not path.is_file() or path.resolve() != path:
+        return 0, 0
+    with (
+        closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source,
+        closing(sqlite3.connect(":memory:")) as clean,
+    ):
+        source.execute("PRAGMA trusted_schema=OFF")
+        source.execute("PRAGMA temp_store=MEMORY")
+        source.execute("PRAGMA query_only=ON")
+        source.execute("BEGIN")
+        clean.execute("PRAGMA foreign_keys=ON")
+        clean.executescript(SCHEMA)
+        _seed(clean)
+        topics = dict(clean.execute("SELECT name,id FROM knowledge_points"))
+        papers = questions = 0
+        for digest, expected in _DEMO_PAPERS.items():
+            for paper in source.execute(
+                "SELECT id,year,name,pdf_path,sha256 FROM papers WHERE sha256=?", (digest,)
+            ):
+                stamp, rows, regions, tags = _paper_data(source, paper)
+                if stamp != expected or not rows or not all(q[-1] for q in rows):
+                    continue
+                clean.execute("INSERT INTO papers VALUES(?,?,?,?,?)", paper)
+                clean.executemany(
+                    "INSERT INTO questions VALUES(?,?,?,?,?,?)", (q[:-1] for q in rows)
+                )
+                clean.executemany(
+                    "INSERT INTO question_images VALUES(?,?)", ((q[0], q[-1]) for q in rows)
+                )
+                clean.executemany("INSERT INTO source_regions VALUES(?,?,?,?,?,?,?)", regions)
+                clean.executemany(
+                    "INSERT INTO question_knowledge VALUES(?,?,?)",
+                    ((qid, topics[tag], primary) for qid, tag, primary in tags),
+                )
+                papers += 1
+                questions += len(rows)
+                break
+        clean.commit()
+        if papers:
+            with closing(sqlite3.connect(destination)) as target:
+                clean.backup(target)
+        return papers, questions
+
+
+def _demo_environment() -> dict[str, str]:
+    from deeptutor.services.practice.exam_bank import DB_NAME
+
+    home = Path(mkdtemp(prefix=time.strftime("数学家教彩排-%Y%m%d-"), dir=ROOT.parent))
+    print(f"本次彩排目录（退出后保留）  {home}", flush=True)
+    bank = home / DB_NAME
+    try:
+        papers, questions = _demo_bank(ROOT.parent / "教材资源" / DB_NAME, bank)
+    except (sqlite3.Error, OSError, KeyError, TypeError, ValueError):
+        # A failed backup must never be exposed as a valid bank. Keep the
+        # rehearsal available with original drills and local textbook links.
+        bank = home / "空白题库.sqlite3"
+        papers = questions = 0
+    print(f"已载入 {papers} 套高考真题，共 {questions} 题。", flush=True)
+    if papers < len(_DEMO_PAPERS):
+        print("缺失、缺图或未通过校验的试卷已跳过。仍可使用原创练习和本地教材。", flush=True)
+    # Always set both variables, even when no source exists. The default
+    # bank resolver otherwise falls back to the real bank beside the checkout.
+    return {"DEEPTUTOR_HOME": str(home), "DEEPTUTOR_MATH_BANK": str(bank)}
 
 
 class LaunchError(Exception):
@@ -75,12 +201,36 @@ def _provider() -> tuple[str, dict[str, str]]:
     }
 
 
-def _environments(codex_provider: bool) -> tuple[dict[str, str], dict[str, str]]:
+def _environments(
+    codex_provider: bool, *, demo: bool = False
+) -> tuple[dict[str, str], dict[str, str]]:
     common = {k: v for k, v in os.environ.items() if not k.upper().startswith("DEEPTUTOR_TUTOR_")}
     common["DEEPTUTOR_HOME"] = str(ROOT)
+    if demo:
+        # Do not inherit account, model, external database or saved service
+        # overrides. Pass only what Python, Node and the OS need to start.
+        keep = set(
+            (
+                "PATH PATHEXT COMSPEC SYSTEMDRIVE SYSTEMROOT WINDIR PROGRAMFILES PROGRAMFILES(X86) "
+                "PROGRAMW6432 PROGRAMDATA ALLUSERSPROFILE APPDATA LOCALAPPDATA HOMEDRIVE HOMEPATH "
+                "USERPROFILE USERNAME HOME USER SHELL TEMP TMP TMPDIR LANG LC_ALL LC_CTYPE TZ "
+                "PYTHONUTF8 PYTHONIOENCODING SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE"
+            ).split()
+        )
+        common = {k: v for k, v in common.items() if k.upper() in keep}
+        common.update(_demo_environment())
     backend = {**common, "DEEPTUTOR_TUTOR_PUBLIC_URL": PAGE}
     frontend = {k: v for k, v in common.items() if not k.upper().endswith("_API_KEY")}
     frontend.update(BACKEND_PORT=str(API_PORT), DEEPTUTOR_API_BASE_URL=API)
+    if demo:
+        # The Next.js development config also checks the source checkout's
+        # network settings. Its explicit overrides must win for this run.
+        frontend.update(
+            NEXT_PUBLIC_API_BASE=API,
+            NEXT_PUBLIC_API_BASE_EXTERNAL=API,
+            NEXT_PUBLIC_AUTH_ENABLED="false",
+            DEEPTUTOR_AUTH_ENABLED="false",
+        )
     if codex_provider:
         name, settings = _provider()
         backend.pop(name, None)
@@ -193,6 +343,8 @@ def _ready(processes, url, stopped, launcher) -> bool:
 
 
 def _run(args) -> None:
+    if args.demo:
+        print("彩排模式每次运行都会新建文件夹，退出后不会自动删除。", flush=True)
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from deeptutor.runtime import launcher
@@ -200,7 +352,7 @@ def _run(args) -> None:
     api_cmd, web_cmd = _commands()
     _available(API_PORT)
     _available(WEB_PORT)
-    backend, frontend = _environments(args.codex_provider)
+    backend, frontend = _environments(args.codex_provider, demo=args.demo)
     stopped = Event()
     processes = []
     with ExitStack() as stack:
@@ -236,6 +388,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--no-browser", action="store_true", help="Print the URL without opening it."
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Create a new, persistent rehearsal folder beside the checkout with reviewed exam papers only.",
     )
     parser.add_argument(
         "--codex-provider",
