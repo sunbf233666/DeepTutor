@@ -178,6 +178,7 @@ def test_launch_commands_use_the_source_virtual_environment(script, monkeypatch,
             "utf8",
             str(script.ROOT / "scripts/start_math_tutor.py"),
             "--serve-api",
+            "8137",
         ]
     else:
         assert backend == [
@@ -233,7 +234,7 @@ def test_waits_for_both_services_and_stops_on_ctrl_c(script, running, with_brows
     ]
     assert launcher._open_frontend_in_browser.call_count == int(with_browser)
     if with_browser:
-        launcher._open_frontend_in_browser.assert_called_once_with(script.START_URL)
+        launcher._open_frontend_in_browser.assert_called_once_with(script.DAILY.start_url)
     launcher._terminate_all.assert_called_once_with(running)
 
 
@@ -459,7 +460,24 @@ def test_no_fallback_to_original_bank_and_textbooks_still_available(
     assert (not original.exists()) if missing else original.read_bytes() == b"damaged-private-bank"
 
 
-def test_demo_flag_combinations_and_fresh_persistent_sibling(script, running, tmp_path, capsys):
+def test_rehearsal_rejects_daily_ports_and_uses_two_free_loopback_ports(script):
+    sockets = [Mock() for _ in range(4)]
+    for sock, port in zip(sockets, [3785, 58342, 8137, 58343], strict=True):
+        sock.getsockname.return_value = ("127.0.0.1", port)
+    script.socket.socket.side_effect = [nullcontext(sock) for sock in sockets]
+    assert script._rehearsal_ports() == script.Ports(58342, 58343)
+    for sock in sockets:
+        sock.bind.assert_called_once_with(("127.0.0.1", 0))
+    script.socket.socket.side_effect = OSError
+    with pytest.raises(script.LaunchError, match="loopback ports"):
+        script._rehearsal_ports()
+
+
+def test_demo_flag_combinations_and_fresh_persistent_sibling(
+    script, running, tmp_path, capsys, monkeypatch
+):
+    ports = script.Ports(52311, 52312)
+    monkeypatch.setattr(script, "_rehearsal_ports", lambda: ports)
     config_file(tmp_path)
     script.os.environ.update(
         PATH="runtime-path",
@@ -487,11 +505,25 @@ def test_demo_flag_combinations_and_fresh_persistent_sibling(script, running, tm
     assert backend["PATH"] == frontend["PATH"] == "runtime-path"
     assert backend["DEEPTUTOR_TUTOR_REHEARSAL"] == "1"
     assert '"language": "zh"' in (home / "data/user/settings/interface.json").read_text("utf-8")
-    assert frontend["NEXT_PUBLIC_API_BASE_EXTERNAL"] == script.API
+    script._commands.assert_called_once_with(ports)
+    assert script._available.call_args_list == [call(52311), call(52312), call(52312)]
+    assert backend["DEEPTUTOR_TUTOR_PUBLIC_URL"] == "http://127.0.0.1:52312/learning/tutor"
+    assert (
+        frontend["NEXT_PUBLIC_API_BASE_EXTERNAL"]
+        == frontend["NEXT_PUBLIC_API_BASE"]
+        == ports.api_url
+    )
+    assert frontend["DEEPTUTOR_API_BASE_URL"] == ports.api_url
+    assert frontend["BACKEND_PORT"] == "52311"
+    assert launcher._http_ready.call_args_list == [
+        call(ports.api_url + "/health", timeout=2),
+        call(ports.start_url, timeout=2),
+    ]
     assert frontend["NEXT_PUBLIC_AUTH_ENABLED"] == "false"
     assert "private-" not in str(frontend)
     output = capsys.readouterr().out
     assert output.startswith("彩排模式每次运行都会新建文件夹") and str(home) in output
+    assert ports.start_url in output and script.DAILY.start_url not in output
     assert "private-" not in output
     (home / "student-note").write_text("preserve", encoding="utf-8")
     second, _ = script._environments(False, demo=True)

@@ -20,15 +20,53 @@ from tempfile import mkdtemp
 from threading import Event
 import time
 import tomllib
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
-API_PORT, WEB_PORT = 8137, 3785
-API = f"http://{HOST}:{API_PORT}"
-PAGE = f"http://{HOST}:{WEB_PORT}/learning/tutor"
-START_URL = PAGE + "?dt_workspace="
 WINDOWS = sys.platform == "win32"
+
+
+class Ports(NamedTuple):
+    api: int = 8137
+    web: int = 3785
+
+    @property
+    def api_url(self) -> str:
+        return f"http://{HOST}:{self.api}"
+
+    @property
+    def page(self) -> str:
+        return f"http://{HOST}:{self.web}/learning/tutor"
+
+    @property
+    def start_url(self) -> str:
+        return self.page + "?dt_workspace="
+
+
+DAILY = Ports()
+
+
+def _rehearsal_ports() -> Ports:
+    """Separate browser storage, live requests and vault links from the daily server."""
+    # Hold each reservation while choosing the other. Even if the system's
+    # ephemeral range includes our fixed ports, never reuse either one.
+    chosen = []
+    try:
+        with ExitStack() as stack:
+            for _ in range(4):
+                sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+                sock.bind((HOST, 0))
+                port = sock.getsockname()[1]
+                if port not in DAILY:
+                    chosen.append(port)
+                if len(chosen) == 2:
+                    return Ports(*chosen)
+    except OSError:
+        pass
+    raise LaunchError("Cannot reserve two loopback ports for the rehearsal.")
+
 
 # Original PDF digest -> fingerprint of the exported fields. Three approved
 # papers share the upload directory with private imports, so paths, names and
@@ -202,7 +240,7 @@ def _provider() -> tuple[str, dict[str, str]]:
 
 
 def _environments(
-    codex_provider: bool, *, demo: bool = False
+    codex_provider: bool, *, demo: bool = False, ports: Ports = DAILY
 ) -> tuple[dict[str, str], dict[str, str]]:
     common = {k: v for k, v in os.environ.items() if not k.upper().startswith("DEEPTUTOR_TUTOR_")}
     common["DEEPTUTOR_HOME"] = str(ROOT)
@@ -219,16 +257,19 @@ def _environments(
         )
         common = {k: v for k, v in common.items() if k.upper() in keep}
         common.update(_demo_environment())
-    backend = {**common, "DEEPTUTOR_TUTOR_PUBLIC_URL": PAGE}
+    backend = {**common, "DEEPTUTOR_TUTOR_PUBLIC_URL": ports.page}
     frontend = {k: v for k, v in common.items() if not k.upper().endswith("_API_KEY")}
-    frontend.update(BACKEND_PORT=str(API_PORT), DEEPTUTOR_API_BASE_URL=API)
+    # Explicitly override Next's saved addresses for both runs. Web requests,
+    # internal proxy routes and vault links must all target the same instance.
+    frontend.update(
+        BACKEND_PORT=str(ports.api),
+        DEEPTUTOR_API_BASE_URL=ports.api_url,
+        NEXT_PUBLIC_API_BASE=ports.api_url,
+        NEXT_PUBLIC_API_BASE_EXTERNAL=ports.api_url,
+    )
     if demo:
         backend["DEEPTUTOR_TUTOR_REHEARSAL"] = "1"
-        # The Next.js development config also checks the source checkout's
-        # network settings. Its explicit overrides must win for this run.
         frontend.update(
-            NEXT_PUBLIC_API_BASE=API,
-            NEXT_PUBLIC_API_BASE_EXTERNAL=API,
             NEXT_PUBLIC_AUTH_ENABLED="false",
             DEEPTUTOR_AUTH_ENABLED="false",
         )
@@ -242,7 +283,7 @@ def _environments(
     return backend, frontend
 
 
-def _commands() -> tuple[list[str], list[str]]:
+def _commands(ports: Ports = DAILY) -> tuple[list[str], list[str]]:
     python = ROOT / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     if not python.is_file():
@@ -250,7 +291,14 @@ def _commands() -> tuple[list[str], list[str]]:
     if not npm or not (ROOT / "web/node_modules/next/dist/bin/next").is_file():
         raise LaunchError("Install Node.js and run npm --prefix web ci --legacy-peer-deps first.")
     backend = (
-        [str(python), "-X", "utf8", str(ROOT / "scripts/start_math_tutor.py"), "--serve-api"]
+        [
+            str(python),
+            "-X",
+            "utf8",
+            str(ROOT / "scripts/start_math_tutor.py"),
+            "--serve-api",
+            str(ports.api),
+        ]
         if WINDOWS
         else [
             str(python),
@@ -260,12 +308,12 @@ def _commands() -> tuple[list[str], list[str]]:
             "--host",
             HOST,
             "--port",
-            str(API_PORT),
+            str(ports.api),
         ]
     )
     return (
         backend,
-        [npm, "--prefix", "web", "run", "dev", "--", "--hostname", HOST, "--port", str(WEB_PORT)],
+        [npm, "--prefix", "web", "run", "dev", "--", "--hostname", HOST, "--port", str(ports.web)],
     )
 
 
@@ -426,7 +474,7 @@ def _stop_running() -> None:
     raise LaunchError("Stop requested. Please wait for the launcher to finish.")
 
 
-def _serve_api() -> None:
+def _serve_api(port: int) -> None:
     """The Windows server can drain active reviews before the job closes."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
@@ -444,7 +492,7 @@ def _serve_api() -> None:
 
     try:
         config = uvicorn.Config(
-            "deeptutor.api.main:app", host=HOST, port=API_PORT, timeout_graceful_shutdown=50
+            "deeptutor.api.main:app", host=HOST, port=port, timeout_graceful_shutdown=50
         )
         LocalServer(config).run()
     finally:
@@ -476,13 +524,14 @@ def _run(args) -> None:
         sys.path.insert(0, str(ROOT))
     from deeptutor.runtime import launcher
 
-    api_cmd, web_cmd = _commands()
-    _available(API_PORT)
-    _available(WEB_PORT)
-    backend, frontend = _environments(args.codex_provider, demo=args.demo)
     stopped = Event()
     processes = []
     with _stop_listener(stopped) as stop_handle, ExitStack() as stack:
+        ports = _rehearsal_ports() if args.demo else DAILY
+        api_cmd, web_cmd = _commands(ports)
+        _available(ports.api)
+        _available(ports.web)
+        backend, frontend = _environments(args.codex_provider, demo=args.demo, ports=ports)
         if args.demo:
             # Only this newly created workspace gets Chinese UI defaults.
             ui = Path(backend["DEEPTUTOR_HOME"]) / "data/user/settings/interface.json"
@@ -497,17 +546,17 @@ def _run(args) -> None:
         try:
             print("Starting local DeepTutor API...", flush=True)
             processes.append(_start(api_cmd, backend, "backend", stack, launcher))
-            if not _ready(processes, API + "/health", stopped, launcher):
+            if not _ready(processes, ports.api_url + "/health", stopped, launcher):
                 return
             # A slow API startup may have allowed another instance to start.
-            _available(WEB_PORT)
+            _available(ports.web)
             print("Preparing the maths tutor page...", flush=True)
             processes.append(_start(web_cmd, frontend, "frontend", stack, launcher))
-            if not _ready(processes, START_URL, stopped, launcher):
+            if not _ready(processes, ports.start_url, stopped, launcher):
                 return
-            print(f"Ready: {START_URL}\nPress Ctrl+C here to stop both services.", flush=True)
+            print(f"Ready: {ports.start_url}\nPress Ctrl+C here to stop both services.", flush=True)
             if not args.no_browser:
-                launcher._open_frontend_in_browser(START_URL)
+                launcher._open_frontend_in_browser(ports.start_url)
             while not stopped.wait(0.5):
                 _check_children(processes)
         finally:
@@ -516,7 +565,7 @@ def _run(args) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run the local maths tutor from this checkout (ports 8137 and 3785).",
+        description="Run the local maths tutor from this checkout (daily ports 8137 and 3785, temporary ports for rehearsals).",
         allow_abbrev=False,
     )
     parser.add_argument(
@@ -561,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    if WINDOWS and sys.argv[1:] == ["--serve-api"]:
-        _serve_api()
+    if WINDOWS and len(sys.argv) == 3 and sys.argv[1] == "--serve-api":
+        _serve_api(int(sys.argv[2]))
     else:
         raise SystemExit(main())
