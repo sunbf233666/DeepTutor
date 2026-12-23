@@ -230,7 +230,7 @@ export function StartCourse(props: Props) {
             </span>
             <span>
               <strong>{bank.paper + bank.curated}</strong>
-              {' 道原卷题'}
+              {' 道试卷题'}
             </span>
             <span>
               <strong>{bank.curated + bank.drill + (bank.personal_keys ?? 0)}</strong>

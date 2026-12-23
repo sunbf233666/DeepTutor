@@ -35,6 +35,34 @@ async function upload() {
   await waitFor(() => expect(api.previewMathPaper).toHaveBeenCalledWith(file))
 }
 
+it('filters known originals separately from personal papers, even with the same displayed name', async () => {
+  vi.mocked(api.getMathPapers).mockResolvedValue({
+    papers: [
+      { ...paper, gaokao: true },
+      { ...paper, id: 8, gaokao: false },
+    ],
+    topics,
+  })
+  vi.mocked(api.getMathQuestions).mockImplementation(async id =>
+    id === 7 ? [{ id: 10, ...first }] : [{ id: 11, ...second }]
+  )
+  const select = vi.fn()
+  render(<MathPapers onPractice={select} />)
+  await screen.findByAltText('集合题')
+  fireEvent.click(screen.getByRole('button', { name: '个人上传 · 1 套' }))
+  expect(await screen.findByAltText('函数题')).toBeVisible()
+  expect(screen.queryByAltText('集合题')).not.toBeInTheDocument()
+  expect(screen.queryByRole('option', { name: /高考 · 2026/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '练这道题' }))
+  expect(select).toHaveBeenCalledWith(second.tags, 11)
+  fireEvent.click(screen.getByRole('button', { name: '高考原卷 · 1 套' }))
+  expect(await screen.findByAltText('集合题')).toBeVisible()
+  expect(screen.queryByRole('option', { name: /个人 · 2026/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '全部 · 2 套' }))
+  expect(screen.getAllByRole('option', { name: /北京卷/ })).toHaveLength(2)
+  expect(screen.getByAltText('集合题')).toBeVisible()
+})
+
 it('requires a topic on each question and sends the reviewed primary tag first', async () => {
   vi.mocked(api.getMathPapers).mockResolvedValueOnce({ papers: [], topics })
   vi.mocked(api.previewMathPaper).mockResolvedValue({

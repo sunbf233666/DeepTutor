@@ -18,6 +18,7 @@ export type TutorQuestion = {
   year: number | null
   verified: boolean
   personal_key?: boolean
+  gaokao?: boolean
   tried: boolean
 }
 

@@ -90,6 +90,7 @@ def _preview(q: dict, tried: dict) -> dict:
         tried=q["id"] in tried,
         verified=bool(q["answer"]),
         personal_key=bool(q.get("personal_key")),
+        gaokao=bool(q.get("gaokao")),
     )
     return item
 

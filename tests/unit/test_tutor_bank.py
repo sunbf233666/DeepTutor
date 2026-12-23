@@ -11,6 +11,8 @@ import pytest
 from deeptutor.services.practice import exam_bank
 from deeptutor.services.practice import tutor_bank as bank
 from deeptutor.services.practice.exam_schema import SCHEMA
+from deeptutor.services.practice.exam_sources import EXAM_SNAPSHOTS
+from deeptutor.services.practice.tutor_plan import public_questions
 from deeptutor.services.workspace.context import WorkspaceScope, workspace_context
 
 
@@ -88,6 +90,23 @@ def test_primary_first_read_only_cache_and_image_match(path, monkeypatch):
     updated = bank.questions()[-1]
     assert updated["source"] == "paper" and not updated["answer"] and not updated["explanation"]
     assert bank.question_image(7) == b"replacement"
+
+
+def test_named_uploads_are_distinct_from_gaokao_without_exposing_file_identifiers(
+    path, monkeypatch
+):
+    create_bank(path, b"some question", name="全国一卷")
+    paper = exam_bank.catalog(path)["papers"][0]
+    assert paper == {"id": 1, "year": 2026, "name": "全国一卷", "total": 1, "gaokao": False}
+    upload = public_questions([bank.questions()[-1]], "等差数列", {})[0]
+    assert not upload["gaokao"]
+    monkeypatch.setitem(EXAM_SNAPSHOTS, "demo", "checked-copy")
+    bank._paper_rows.cache_clear()
+    assert exam_bank.catalog(path)["papers"][0]["gaokao"]
+    original = public_questions([bank.questions()[-1]], "等差数列", {})[0]
+    assert original["gaokao"] and original["id"] == upload["id"]
+    assert original["source"] == "paper" and not original["verified"]
+    assert not {"sha256", "answer", "pdf_path", "explanation"}.intersection(original)
 
 
 def test_new_paper_in_open_wal_and_custom_curriculum_are_visible(path):

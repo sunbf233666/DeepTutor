@@ -76,7 +76,7 @@ export function PaperLibrary({
         <FileUp size={18} />
         {'上传可选中文字的 PDF，先预览拆题与知识点，再确认入库。当前题库共有 ' +
           (state.bank.curated + state.bank.paper) +
-          ' 道原卷题，含 ' +
+          ' 道试卷题，含 ' +
           state.bank.curated +
           ' 道已核对的精选题。'}
       </p>

@@ -18,6 +18,7 @@ from deeptutor.services.workspace.context import current_workspace_id
 
 from .exam_pdf import split_paper
 from .exam_schema import CURRICULUM, SCHEMA
+from .exam_sources import EXAM_SNAPSHOTS
 from .exam_topics import classify
 from .tutor_coach import _FULL_WIDTH, _number
 
@@ -75,7 +76,7 @@ def _open(path, *, write=False):
 def catalog(path: Path) -> dict:
     with _open(path) as conn:
         papers = conn.execute("""
-            SELECT p.id,p.year,p.name,count(q.id) AS total
+            SELECT p.id,p.year,p.name,p.sha256,count(q.id) AS total
             FROM papers p JOIN questions q ON p.id=q.paper_id
             GROUP BY p.id ORDER BY p.year DESC,p.id DESC
         """)
@@ -84,7 +85,12 @@ def catalog(path: Path) -> dict:
         )
         for *_, names in CURRICULUM:
             topics.update(dict.fromkeys(names.split()))
-        return {"papers": [dict(row) for row in papers], "topics": list(topics)}
+        result = []
+        for row in papers:
+            item = dict(row)
+            item["gaokao"] = item.pop("sha256") in EXAM_SNAPSHOTS
+            result.append(item)
+        return {"papers": result, "topics": list(topics)}
 
 
 def paper_questions(path: Path, paper_id: int) -> list[dict]:

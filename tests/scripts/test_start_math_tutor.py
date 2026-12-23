@@ -362,7 +362,7 @@ def demo_source(script, tmp_path, monkeypatch):
             CREATE TABLE settings (model TEXT);
             INSERT INTO settings VALUES('private-model');
         """)
-    monkeypatch.setattr(script, "_DEMO_PAPERS", approved)
+    monkeypatch.setattr("deeptutor.services.practice.exam_sources.EXAM_SNAPSHOTS", approved)
     return path
 
 

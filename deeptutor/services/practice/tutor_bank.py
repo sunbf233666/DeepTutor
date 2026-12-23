@@ -12,6 +12,7 @@ from deeptutor.services.workspace.context import current_workspace_id
 
 from . import exam_bank
 from .exam_schema import CURRICULUM
+from .exam_sources import EXAM_SNAPSHOTS
 from .tutor_drills import drills
 from .tutor_lessons import lesson_for
 from .tutor_mandatory_drills import mandatory_drills
@@ -198,11 +199,14 @@ def _paper_rows(path: Path, version: tuple, wal_version: tuple | None) -> tuple[
         records = {}
         for row in db.execute("""
             SELECT q.id, q.kind, q.title, q.search_text AS text,
-                   p.name AS paper, q.number, p.year
+                   p.name AS paper, q.number, p.year, p.sha256
             FROM questions q JOIN papers p ON p.id=q.paper_id
             WHERE q.id>0 ORDER BY p.year DESC, p.id DESC, q.number
         """):
-            records[row["id"]] = dict(row, tags=[], source="paper", answer="", explanation="")
+            item = dict(row, tags=[], source="paper", answer="", explanation="")
+            if item.pop("sha256") in EXAM_SNAPSHOTS:
+                item["gaokao"] = True
+            records[row["id"]] = item
         for qid, tag in db.execute("""
             SELECT r.question_id, k.name FROM question_knowledge r
             JOIN knowledge_points k ON k.id=r.knowledge_id

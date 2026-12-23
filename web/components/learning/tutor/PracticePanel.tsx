@@ -28,8 +28,16 @@ import type { Assessment, PracticePanelProps, TutorQuestion } from './types'
 import { useTutorDrafts, type TutorDrafts } from './useTutorDrafts'
 import styles from './PracticePanel.module.css'
 
-const sourceLabels = { drill: '原创练习', curated: '精选真题', paper: '我的试卷' } as const
-const sources = Object.keys(sourceLabels) as TutorQuestion['source'][]
+const sourceLabels = {
+  drill: '原创练习',
+  curated: '精选真题',
+  gaokao: '高考原卷',
+  paper: '我的试卷',
+} as const
+const sources = Object.keys(sourceLabels) as (keyof typeof sourceLabels)[]
+function groupOf(q: TutorQuestion) {
+  return q.source === 'paper' && q.gaokao ? 'gaokao' : q.source
+}
 const verdicts = {
   correct: '答对了',
   partial: '部分正确',
@@ -93,7 +101,7 @@ export function PracticePanel(props: PracticePanelProps & { visible?: boolean })
     if (id != null && id !== activeId && !submitting) onSelect(id)
   }, [id, activeId, onSelect, submitting])
 
-  const group = questions.filter(q => q.source === question?.source)
+  const group = question ? questions.filter(q => groupOf(q) === groupOf(question)) : []
   const index = group.findIndex(q => q.id === id)
   return (
     <section lang="zh-CN" aria-label={topic + ' · ' + labels.title} className={styles.practice}>
@@ -114,16 +122,16 @@ export function PracticePanel(props: PracticePanelProps & { visible?: boolean })
         <>
           <div role="group" aria-label={labels.source} className={styles.sources}>
             {sources.map(source => {
-              const pool = questions.filter(q => q.source === source)
+              const pool = questions.filter(q => groupOf(q) === source)
               if (!pool.length) return null
               return (
                 <button
                   key={source}
                   type="button"
                   disabled={submitting}
-                  aria-pressed={source === question.source}
+                  aria-pressed={source === groupOf(question)}
                   onClick={() => {
-                    if (source !== question.source)
+                    if (source !== groupOf(question))
                       onSelect((pool.find(q => !q.tried) ?? pool[0]).id)
                   }}
                 >

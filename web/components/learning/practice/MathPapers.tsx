@@ -31,6 +31,13 @@ const hints: Record<string, string> = {
   填空题: '单个数字或分数，如 2/3',
 }
 
+const archiveLabels = { all: '全部', gaokao: '高考原卷', mine: '个人上传' } as const
+type Archive = keyof typeof archiveLabels
+function fromArchive(papers: MathPaper[], source: Archive) {
+  if (source === 'all') return papers
+  return papers.filter(p => Boolean(p.gaokao) === (source === 'gaokao'))
+}
+
 export function MathPapers({
   onSaved,
   onPractice,
@@ -42,6 +49,7 @@ export function MathPapers({
   const [papers, setPapers] = useState<MathPaper[]>([])
   const [topics, setTopics] = useState<string[]>([])
   const [selected, setSelected] = useState<number | null>(null)
+  const [source, setSource] = useState<Archive>('all')
   const [saved, setSaved] = useState<SavedQuestion[]>([])
   const [draft, setDraft] = useState<Draft | null>(null)
   const [filter, setFilter] = useState('')
@@ -53,6 +61,7 @@ export function MathPapers({
   async function load(id?: number) {
     const catalog = await getMathPapers()
     setPapers(catalog.papers)
+    setSource('all')
     setTopics(catalog.topics)
     setSelected(id ?? catalog.papers[0]?.id ?? null)
   }
@@ -141,6 +150,15 @@ export function MathPapers({
   const missing = draft?.questions.filter(q => !q.tags.length).length ?? 0
   const questions = draft?.questions ?? saved.filter(q => !filter || q.tags.includes(filter))
   const available = new Set(saved.flatMap(q => q.tags))
+  const visiblePapers = fromArchive(papers, source)
+  const hasOriginals = onPractice && papers.some(p => p.gaokao)
+  function choosePaper(id: number) {
+    if (id !== selected) setSaved([])
+    setSelected(id)
+    setFilter('')
+    setNotice('')
+    setError('')
+  }
   return (
     <section aria-label={t('Math papers')} className="space-y-4">
       {draft ? (
@@ -237,6 +255,31 @@ export function MathPapers({
               {t('Add paper')}
             </button>
           </div>
+          {hasOriginals && (
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(archiveLabels) as Archive[]).map(value => {
+                const matches = fromArchive(papers, value)
+                const count = matches.length
+                const label = archiveLabels[value]
+                return (
+                  <button
+                    type="button"
+                    key={value}
+                    disabled={busy || !count}
+                    aria-pressed={source === value}
+                    className="rounded-lg border border-border px-3 py-1.5 text-sm aria-pressed:border-teal-700 aria-pressed:bg-teal-700 aria-pressed:text-white disabled:opacity-60"
+                    onClick={() => {
+                      setSource(value)
+                      if (matches.length)
+                        choosePaper(matches.find(p => p.id === selected)?.id ?? matches[0].id)
+                    }}
+                  >
+                    {label + ' · ' + count + ' 套'}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {papers.length > 0 && (
             <div className="flex flex-wrap gap-3">
               <select
@@ -244,16 +287,11 @@ export function MathPapers({
                 aria-label={t('Paper name')}
                 value={selected ?? ''}
                 disabled={busy}
-                onChange={event => {
-                  setSelected(Number(event.target.value))
-                  setSaved([])
-                  setFilter('')
-                  setNotice('')
-                  setError('')
-                }}
+                onChange={event => choosePaper(Number(event.target.value))}
               >
-                {papers.map(p => (
+                {visiblePapers.map(p => (
                   <option key={p.id} value={p.id}>
+                    {hasOriginals ? (p.gaokao ? '高考 · ' : '个人 · ') : ''}
                     {p.year} · {p.name} ({p.total})
                   </option>
                 ))}

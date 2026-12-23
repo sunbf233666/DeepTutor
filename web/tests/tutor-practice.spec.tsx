@@ -143,6 +143,22 @@ it('selects a default, navigates the current source and sends uploads to the pap
   expect(props.onUploadPaper).toHaveBeenCalledOnce()
 })
 
+it('separates original exam items, checked items and personal uploads without double counting', () => {
+  const archive = { ...own, id: 55, title: '高考题', gaokao: true }
+  const { props, update } = setup({
+    questions: [question, { ...exam, gaokao: true }, archive, own],
+  })
+  fireEvent.click(button(/高考原卷\s*1/))
+  expect(props.onSelect).toHaveBeenLastCalledWith(55)
+  update({ activeId: 55 })
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  expect(screen.getByRole('img', { name: '高考题' })).toBeVisible()
+  fireEvent.click(button(/精选真题\s*1/))
+  expect(props.onSelect).toHaveBeenLastCalledWith(25)
+  fireEvent.click(button(/我的试卷\s*1/))
+  expect(props.onSelect).toHaveBeenLastCalledWith(48)
+})
+
 it('has a usable empty state with an import action', () => {
   const { props } = setup({ activeId: null, questions: [] })
   expect(screen.getByText(/暂无练习/)).toBeInTheDocument()

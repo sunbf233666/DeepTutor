@@ -543,8 +543,10 @@
 @container exercise (max-width: 435px) {
   .sources {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(86px, 100%), 1fr));
+  }
+  .sources:has(> button:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sources button {
     padding-inline: 4px;

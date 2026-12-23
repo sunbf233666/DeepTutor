@@ -119,7 +119,7 @@ export async function downloadPracticeTemplate(format: 'csv' | 'xlsx') {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export type MathPaper = { id: number; year: number; name: string; total: number }
+export type MathPaper = { id: number; year: number; name: string; total: number; gaokao?: boolean }
 export type MathQuestion = { number: number; kind: string; title: string; tags: string[] }
 export type PreviewQuestion = MathQuestion & { image: string }
 export type SavedQuestion = MathQuestion & { id: number }
