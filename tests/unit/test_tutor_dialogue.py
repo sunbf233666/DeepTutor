@@ -129,6 +129,55 @@ async def test_chapter_target_needs_a_single_or_current_matching_topic():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("words", "target"),
+    [
+        ("椭圆的焦距是 2c", "椭圆的几何性质"),
+        ("椭圆的方程要区分焦点方向", "椭圆标准方程"),
+        ("双曲线的渐近线斜率不一定为正", "双曲线渐近线"),
+        ("抛物线上的点到焦点的距离等于它到准线的距离", "抛物线标准方程"),
+        ("公比可以为负", "等比数列"),
+        ("前 N 项的和可以倒序相加", "前n项和"),
+        ("奇函数的定义域关于原点对称", "函数奇偶性"),
+        ("方差等于标准差的平方", "方差与标准差"),
+        ("三角函数单调性可以从图象看出来", "三角函数单调性"),
+        ("导数从正变负可判断极值", "导数与极值"),
+        ("导数等于切线的斜率", "导数运算"),
+        ("用导数可以判断函数单调性", "导数与单调性"),
+        ("直线的斜率有时不存在", "直线斜率"),
+        ("平面向量基本定理可以分解向量", "平面向量基本定理"),
+        ("把各项重新排列组合能简化运算", "等差数列"),
+        ("这两种思路有交集", "等差数列"),
+        ("平方差可以因式分解", "等差数列"),
+    ],
+)
+async def test_natural_math_shorthand_uses_the_most_specific_card(words, target):
+    from deeptutor.services.practice.exam_schema import CURRICULUM
+
+    topics = [_card(n, chapter) for _, _, chapter, names in CURRICULUM for n in names.split()]
+    result = await chat("我发现" + words, topics=topics)
+    assert result["topic"] == target and result["addition"]
+
+
+@pytest.mark.asyncio
+async def test_cross_chapter_and_outside_grade_notes_require_an_explicit_choice(model):
+    topics = [_card(), _card("等比数列"), _card("椭圆的几何性质", "圆锥曲线的方程")]
+    for message, reason in (
+        ("记住椭圆的焦距与等差数列的公差都可以用差表示", "不同章节"),
+        ("我发现奇函数的图象关于原点对称", "高三总复习"),
+        ("记住分段函数在分界点处的取值", "高三总复习"),
+    ):
+        result = await chat(message, topics=topics, enabled=True)
+        assert not result["addition"] and reason in result["reply"]
+        assert "没有写入" in result["reply"]
+    model.assert_not_called()
+    result = await chat("帮我把用等差数列构造椭圆例题记到椭圆", topics=topics)
+    assert result["topic"] == "椭圆的几何性质" and result["addition"]
+    result = await chat("我发现等比数列与等差数列可以类比", topics=topics)
+    assert result["topic"] == "等比数列" and result["addition"]
+
+
+@pytest.mark.asyncio
 async def test_mastery_answer_always_uses_current_record(model):
     result = await chat("当前掌握度是多少？", enabled=True, topics=[{**_card(), "mastery": 67}])
     assert "67%" in result["reply"] and not result["addition"]

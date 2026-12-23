@@ -285,6 +285,22 @@ def test_local_discussion_and_obsidian_roundtrip(student):
     assert student.get("/course/vault.zip").is_success
 
 
+def test_shorthand_reaches_one_vault_page_and_unclear_notes_never_leak(student):
+    create(student)
+    vault = registration.vault_root() / "知识点"
+    note = "椭圆的焦距是 2c"
+    result = chat(student, "我发现" + note).json()
+    assert result["topic"] == "椭圆的几何性质" and result["addition"]
+    assert [p.stem for p in vault.glob("*.md") if note in p.read_text("utf-8")] == [result["topic"]]
+    assert result["addition"] in store.state(result["topic"])["current"]["note"]
+    before = {p: p.read_bytes() for p in vault.glob("*.md")}
+    for message in ("我发现等比数列和椭圆都值得继续研究", "记住分段函数要看分界点"):
+        response = chat(student, message).json()
+        assert not response["addition"] and "没有写入" in response["reply"]
+    assert not store.state(TOPIC)["current"]["note"]
+    assert before == {p: p.read_bytes() for p in vault.glob("*.md")}
+
+
 def test_classify_to_another_topic_and_change_grade_without_data_loss(student):
     create(student)
     response = chat(student, "我发现等比数列的公比也可以是负数").json()

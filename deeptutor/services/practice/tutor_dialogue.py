@@ -16,6 +16,7 @@ import unicodedata
 from pydantic import BaseModel, ConfigDict, Field
 
 from .tutor_coach import _answer_parts
+from .tutor_topics import explicit_target, infer_topic
 
 _SAVE = re.compile(
     r"^(?:请|麻烦)?(?:帮我|给我|替我)?(?:把|将)?"
@@ -76,28 +77,6 @@ def _safe(text: str) -> bool:
 def _key(text: str) -> str:
     """Normalize spacing and common prose punctuation without folding x² into x2."""
     return re.sub(r"\s+", "", text.translate(_PLAIN)).rstrip("。！.，,")
-
-
-def _match(text: str, topics: list[dict]) -> dict | None:
-    """Prefer the first explicitly mentioned name and then the longest match."""
-    key = _key(text)
-    candidates = []
-    for topic in topics:
-        name = _key(topic["name"])
-        if name and name in key:
-            candidates.append((key.index(name), -len(name), topic))
-    return min(candidates, key=lambda item: item[:2])[2] if candidates else None
-
-
-def _target(destination: str, text: str, topics: list[dict], current: dict | None) -> dict | None:
-    name = _key(destination)
-    match = next((t for t in topics if _key(t["name"]) == name), None)
-    if match:
-        return match
-    chapter = [t for t in topics if _key(t["chapter"]) == name]
-    if len(chapter) == 1:
-        return chapter[0]
-    return _match(text, chapter) or (current if current in chapter else None)
 
 
 def _requested_note(message: str, history: list[dict]) -> tuple[str, str, bool]:
@@ -418,14 +397,16 @@ async def chat_about(
     ]
     text, destination, excerpt = _requested_note(message, recent)
     if destination:
-        selected = _target(destination, text, topics, selected)
+        selected = explicit_target(destination, text, lookup, selected)
         if selected is None:
             return _response(
                 lookup.get(current),
                 "没有匹配到指定知识点，请用学习地图中的完整名称。这次没有写入。",
             )
     else:
-        selected = _match(text or message, topics) or selected
+        selected, warning = infer_topic(text or message, lookup, selected, saving=bool(text))
+        if warning:
+            return _response(selected, warning)
     if not selected:
         return _response(None, "请先从学习地图选择要讨论的知识点。")
     if _MASTERY.search(message) and not text:
