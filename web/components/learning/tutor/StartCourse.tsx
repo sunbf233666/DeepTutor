@@ -1,15 +1,35 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Check, LoaderCircle, PenLine, Plus, Sparkles } from 'lucide-react'
+import { ArrowRight, Check, Cpu, LoaderCircle, PenLine, Plus, Sparkles } from 'lucide-react'
 import type { Snapshot } from './course'
 import styles from './Tutor.module.css'
 
-const samples = [
-  ['等差数列', '我是高二学生，想学等差数列', '数列'],
-  ['椭圆标准方程', '我上高二，想弄懂椭圆标准方程', '圆锥曲线'],
-  ['导数与单调性', '高二，想用导数判断函数的单调性', '导数'],
-]
+const grades = ['高一', '高二', '高三'] as const
+function gradeIn(goal: string) {
+  const text = goal.normalize('NFKC').replace(/\s+/g, '')
+  if (/高(?:中)?[一1]|(?:10|十)年级|grade10(?!\d)/i.test(text)) return '高一'
+  if (/高(?:中)?[二2]|(?:11|十一)年级|grade11(?!\d)/i.test(text)) return '高二'
+  if (/高(?:中)?[三3]|(?:12|十二)年级|grade12(?!\d)/i.test(text)) return '高三'
+  return undefined
+}
+const examples = {
+  高一: [
+    ['函数单调性', '我读高一，想复习函数单调性', '函数'],
+    ['向量夹角', '高一，想学会求向量夹角', '向量'],
+    ['分段函数', '我上高一，想搞懂分段函数的边界', '函数'],
+  ],
+  高二: [
+    ['等差数列', '我是高二学生，想学等差数列', '数列'],
+    ['椭圆标准方程', '我上高二，想弄懂椭圆标准方程', '圆锥曲线'],
+    ['导数与单调性', '高二，想用导数判断函数的单调性', '导数'],
+  ],
+  高三: [
+    ['百分位数', '我读高三，想复习百分位数', '统计'],
+    ['椭圆标准方程', '高三总复习，想练椭圆标准方程', '圆锥曲线'],
+    ['导数与最值', '我读高三，想强化导数与最值', '导数'],
+  ],
+} as const
 
 function CoverArt() {
   return (
@@ -70,7 +90,7 @@ function CoverArt() {
   )
 }
 
-function SampleArt({ index }: { index: number }) {
+function SampleArt({ title }: { title: string }) {
   return (
     <svg
       viewBox="0 0 96 62"
@@ -81,7 +101,28 @@ function SampleArt({ index }: { index: number }) {
       strokeWidth="1.7"
       aria-hidden
     >
-      {index === 0 &&
+      {title === '函数单调性' && (
+        <>
+          <path d="M4 43H92M48 4V58" opacity=".4" />
+          <path d="M8 7Q48 95 88 7" strokeWidth="2.4" />
+          <path d="M48 51 Q68 51 88 7 M80 11 88 7 89 16" stroke="var(--citrus)" strokeWidth="2.4" />
+        </>
+      )}
+      {title === '向量夹角' && (
+        <>
+          <path d="M10 52 54 9m-8 0h8v8M10 52H89l-6 -5m6 5-6 5" strokeWidth="2.4" />
+          <path d="M27 35A24 24 0 0 1 34 52" stroke="var(--citrus)" strokeWidth="3" />
+        </>
+      )}
+      {title === '分段函数' && (
+        <>
+          <path d="M3 49H93M46 4V58" opacity=".4" />
+          <path d="M6 9 46 49 M46 34 Q68 34 89 7" strokeWidth="2.4" />
+          <circle cx="46" cy="49" r="3.5" fill="var(--field)" />
+          <circle cx="46" cy="34" r="3.5" stroke="none" fill="var(--citrus)" />
+        </>
+      )}
+      {(title === '等差数列' || title === '百分位数') &&
         [0, 1, 2, 3, 4].map(n => (
           <rect
             key={n}
@@ -95,7 +136,7 @@ function SampleArt({ index }: { index: number }) {
             opacity={n === 4 ? 0.35 : 1}
           />
         ))}
-      {index === 1 && (
+      {title === '椭圆标准方程' && (
         <>
           <ellipse cx="48" cy="31" rx="40" ry="23" />
           <path d="M2 31h92M48 4v54" opacity=".45" />
@@ -104,7 +145,7 @@ function SampleArt({ index }: { index: number }) {
           <circle cx="81" cy="31" r="2" fill="currentColor" />
         </>
       )}
-      {index === 2 && (
+      {title.startsWith('导数') && (
         <>
           <path d="M0 40H94M40 2v56" opacity=".5" />
           <path d="M5 53 Q28 -24 48 26 T90 6" strokeWidth="2.3" />
@@ -125,11 +166,18 @@ type Props = {
 export function GoalForm({ state, busy, onCreate }: Props) {
   const [goal, setGoal] = useState(state.profile?.goal ?? '')
   const [selected, setSelected] = useState(0)
+  const [lastGrade, setLastGrade] = useState(grades.find(g => g === state.profile?.grade))
+  const grade = gradeIn(goal) ?? lastGrade ?? '高二'
+  const samples = examples[grade]
   function submit(event: FormEvent) {
     event.preventDefault()
-    onCreate(goal.trim() || samples[selected][1])
+    const text = goal.trim()
+    // Honour an explicitly chosen grade even if the learner replaces the
+    // example sentence with a short topic. A typed grade takes precedence.
+    onCreate(
+      text && lastGrade && !gradeIn(text) ? lastGrade + '，' + text : text || samples[selected][1]
+    )
   }
-  const grade = ['高一', '高二', '高三'].find(g => goal.includes(g)) ?? (goal ? null : '高二')
   return (
     <form onSubmit={submit} className={styles.goalForm}>
       <div className={styles.row}>
@@ -137,21 +185,17 @@ export function GoalForm({ state, busy, onCreate }: Props) {
           {'说说你的年级和学习目标'}
         </label>
         <div className={styles.grades}>
-          {['高一', '高二', '高三'].map(g => (
+          {grades.map(g => (
             <button
               type="button"
               key={g}
-              aria-pressed={grade === g}
+              aria-pressed={grade === g && (!goal || !!lastGrade || goal.includes(g))}
               disabled={busy}
-              onClick={() =>
-                setGoal(
-                  g === '高二'
-                    ? samples[selected][1]
-                    : g === '高一'
-                      ? '我读高一，想复习函数单调性'
-                      : '我读高三，想开始高考总复习'
-                )
-              }
+              onClick={() => {
+                setLastGrade(g)
+                setSelected(0)
+                setGoal(examples[g][0][1])
+              }}
             >
               {g}
             </button>
@@ -165,8 +209,16 @@ export function GoalForm({ state, busy, onCreate }: Props) {
           placeholder={samples[selected][1]}
           id="math-goal"
           disabled={busy}
-          maxLength={240}
-          onChange={event => setGoal(event.currentTarget.value)}
+          maxLength={lastGrade && !gradeIn(goal) ? 237 : 240}
+          onChange={event => {
+            const value = event.currentTarget.value
+            const recognized = gradeIn(value)
+            if (recognized && recognized !== lastGrade) {
+              setLastGrade(recognized)
+              setSelected(0)
+            }
+            setGoal(value)
+          }}
           autoComplete="off"
         />
         <button className={styles.primary} disabled={busy}>
@@ -180,6 +232,21 @@ export function GoalForm({ state, busy, onCreate }: Props) {
           ? '切换年级会更新地图，已保存的笔记和作答记录仍会保留。'
           : '按人教 A 版整理课程，同步生成独立的 Obsidian 学习库。年级和学习目标可以随时调整。'}
       </p>
+      <div className={styles.provider}>
+        <Cpu size={14} aria-hidden />
+        {state.model.configured ? (
+          <span>
+            {'已配置 ' +
+              state.model.name +
+              ' · ' +
+              state.model.host +
+              (state.model.vision ? ' · 支持解答图' : ' · 文字答疑') +
+              '。默认在本地核对。'}
+          </span>
+        ) : (
+          <span>{'本地模式 · 可学习、练习和整理笔记。配置模型后可使用 AI 答疑。'}</span>
+        )}
+      </div>
       {!state.profile && (
         <div className={styles.examples}>
           {samples.map(([title, sample, chapter], i) => (
@@ -187,18 +254,23 @@ export function GoalForm({ state, busy, onCreate }: Props) {
               type="button"
               key={title}
               onClick={() => {
+                setLastGrade(grade)
                 setSelected(i)
                 setGoal(sample)
               }}
-              aria-pressed={goal === sample || (!goal && i === 0)}
+              aria-pressed={goal === sample || (!goal && i === selected)}
               disabled={busy}
             >
-              <SampleArt index={i} />
+              <SampleArt title={title} />
               <span>
                 <small>{chapter}</small>
                 <strong>{title}</strong>
               </span>
-              {goal === sample || (!goal && i === 0) ? <Check size={17} /> : <Plus size={16} />}
+              {goal === sample || (!goal && i === selected) ? (
+                <Check size={17} />
+              ) : (
+                <Plus size={16} />
+              )}
             </button>
           ))}
         </div>

@@ -130,6 +130,41 @@ it('builds a course from a sentence, links the right page and preserves workspac
   expect(new URLSearchParams(location.search).get('dt_workspace')).toBe('class')
   expect(screen.getByLabelText('公差 d')).toHaveValue('3')
 })
+it('shows the active provider and keeps every starter example within the chosen grade', async () => {
+  state = { bank, model, profile: null }
+  render(<TutorPage />)
+  expect(await screen.findByText(/已配置 tutor-test · models.example · 支持解答图/)).toBeVisible()
+  click('高一')
+  expect(screen.queryByText('等差数列')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /函数\s*分段函数/ }))
+  const input = screen.getByLabelText('说说你的年级和学习目标')
+  expect(input).toHaveValue('我上高一，想搞懂分段函数的边界')
+  click('高三')
+  fireEvent.click(screen.getByRole('button', { name: /圆锥曲线\s*椭圆标准方程/ }))
+  expect(input).toHaveValue('高三总复习，想练椭圆标准方程')
+  fireEvent.change(input, { target: { value: '' } })
+  click('生成学习地图')
+  await screen.findByText('知识卡')
+  expect(api.createCourse).toHaveBeenCalledWith('高三总复习，想练椭圆标准方程')
+})
+it('honours an explicitly chosen grade when the goal is replaced by a topic', async () => {
+  state = { bank, model, profile: null }
+  render(<TutorPage />)
+  await screen.findByText('生成学习地图')
+  click('高一')
+  fireEvent.change(screen.getByLabelText('说说你的年级和学习目标'), {
+    target: { value: '分段函数' },
+  })
+  click('生成学习地图')
+  await screen.findByText('知识卡')
+  expect(api.createCourse).toHaveBeenCalledWith('高一，分段函数')
+})
+it('explains local use when no model is configured', async () => {
+  state = { bank, model: { configured: false, name: '', host: '', vision: false }, profile: null }
+  render(<TutorPage />)
+  expect(await screen.findByText(/本地模式 · 可学习/)).toBeVisible()
+  expect(screen.queryByText(/支持解答图/)).not.toBeInTheDocument()
+})
 it('follows the Obsidian practice link and shows a local assessment with a new recommendation', async () => {
   window.history.replaceState(
     null,
