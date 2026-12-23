@@ -120,3 +120,32 @@ export async function downloadPracticeTemplate(format: 'csv' | 'xlsx') {
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+export type MathPaper = { id: number; year: number; name: string; total: number }
+export type MathQuestion = { number: number; kind: string; title: string; tags: string[] }
+export type PreviewQuestion = MathQuestion & { image: string }
+export type SavedQuestion = MathQuestion & { id: number }
+
+export const getMathPapers = () =>
+  request<{ papers: MathPaper[]; topics: string[] }>('/math-papers')
+export const getMathQuestions = (id: number) =>
+  request<SavedQuestion[]>(`/math-papers/${id}/questions`)
+export const mathImageUrl = (id: number) => apiUrl(`${ROOT}/math-papers/images/${id}`)
+
+export function previewMathPaper(file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  return request<{ existing: number | null; questions: PreviewQuestion[] }>('/math-papers/preview', {
+    method: 'POST',
+    body,
+  })
+}
+
+export function saveMathPaper(file: File, year: number, name: string, tags: string[][]) {
+  const body = new FormData()
+  body.append('file', file)
+  body.append('year', String(year))
+  body.append('name', name)
+  body.append('tags', JSON.stringify(tags))
+  return request<{ id: number; created: number }>('/math-papers', { method: 'POST', body })
+}

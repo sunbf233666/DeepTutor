@@ -10,6 +10,7 @@ import { practiceRoute, questionBankRoute } from "@/lib/learning-routes";
 import { getPracticeQueue, getPracticeSummary, type PracticeSummary } from "@/lib/practice-api";
 import { LearningErrorState, LearningShell } from "../LearningShell";
 import { ReviewHome } from "./ReviewHome";
+import { MathPapers } from "./MathPapers";
 import { PracticeImport } from "./PracticeImport";
 import { PracticeSession } from "./PracticeSession";
 import { PracticeInsights } from "./PracticeInsights";
@@ -27,7 +28,8 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
   const pageRoute = libraryOnly ? questionBankRoute : practiceRoute;
   const router = useRouter();
   const search = useSearchParams();
-  const tab = search.get("view") === "mistakes" ? "mistakes" : "bank";
+  const views = ["bank", "mistakes", "papers"] as const;
+  const tab = views.find(view => view === search.get("view")) ?? "bank";
   const [summary, setSummary] = useState<PracticeSummary | null>(null);
   const [error, setError] = useState("");
   const [importOpen, setImportOpen] = useState(initialImport);
@@ -92,7 +94,9 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
       setStarting(false);
     }
   }
-  function switchTab(view: "bank" | "mistakes") {
+  function switchTab(view: (typeof views)[number]) {
+    setImportOpen(false);
+    setNotice("");
     const next = new URLSearchParams(search.toString());
     next.set("view", view);
     router.replace(pageRoute(next), { scroll: false });
@@ -101,7 +105,7 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
     <PracticePageShell
       libraryOnly={libraryOnly}
       action={
-        !session && (
+        !session && tab !== "papers" && (
           <button
             type="button"
             onClick={() => setImportOpen(open => !open)}
@@ -127,7 +131,7 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
               {notice}
             </div>
           )}
-          {importOpen && (
+          {importOpen && tab !== "papers" && (
             <PracticeImport
               key={tab}
               initialTarget={tab}
@@ -208,7 +212,7 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
             aria-label={t("Practice collections")}
             className="mb-5 flex gap-5 border-b border-border"
           >
-            {(["bank", "mistakes"] as const).map(view => (
+            {views.map((view, index) => (
               <button
                 key={view}
                 id={`practice-tab-${view}`}
@@ -219,7 +223,8 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
                 onKeyDown={event => {
                   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                     event.preventDefault();
-                    const next = view === "bank" ? "mistakes" : "bank";
+                    const delta = event.key === "ArrowLeft" ? -1 : 1;
+                    const next = views[(index + delta + views.length) % views.length];
                     switchTab(next);
                     document.getElementById(`practice-tab-${next}`)?.focus();
                   }
@@ -228,24 +233,30 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
                 onClick={() => switchTab(view)}
                 className={`border-b-2 px-1 pb-3 text-sm ${tab === view ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
               >
-                {view === "bank" ? t("Question Bank") : t("Mistakes")}
-                <span className="ml-2 text-xs tabular-nums text-muted-foreground">
-                  {summary ? (view === "bank" ? summary.total : summary.mistakes) : "—"}
-                </span>
+                {view === "papers" ? t("Math papers") : view === "bank" ? t("Question Bank") : t("Mistakes")}
+                {view !== "papers" && (
+                  <span className="ml-2 text-xs tabular-nums text-muted-foreground">
+                    {summary ? (view === "bank" ? summary.total : summary.mistakes) : "—"}
+                  </span>
+                )}
               </button>
             ))}
           </div>
           <div id="practice-collection" role="tabpanel" aria-labelledby={`practice-tab-${tab}`}>
-            <QuestionBankSection
-              key={`${tab}:${revision}`}
-              embedded
-              onChanged={refresh}
-              mistakesOnly={tab === "mistakes"}
-              onPractice={ids => {
-                setSession(ids);
-                setNotice("");
-              }}
-            />
+            {tab === "papers" ? (
+              <MathPapers key={search.get("dt_workspace") ?? ""} />
+            ) : (
+              <QuestionBankSection
+                key={`${tab}:${revision}`}
+                embedded
+                onChanged={refresh}
+                mistakesOnly={tab === "mistakes"}
+                onPractice={ids => {
+                  setSession(ids);
+                  setNotice("");
+                }}
+              />
+            )}
           </div>
         </>
       )}
