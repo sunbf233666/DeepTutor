@@ -145,6 +145,15 @@ def test_textbook_links_are_fixed_and_local_to_default_admin(tmp_path, monkeypat
     assert all(bank.textbook(t["name"]) for t in bank.curriculum(2))
     assert bank.textbook("../其他文件.pdf") is None
     assert bank.textbook("交集") is None
+    mandatory = {}
+    for number in "一二":
+        pdf = root / f"普通高中教科书·数学（A版）必修 第{number}册.pdf"
+        pdf.touch()
+        mandatory[number] = pdf
+    assert bank.textbook("交集") == (mandatory["一"], 18)
+    assert bank.textbook("向量夹角") == (mandatory["二"], 41)
+    assert all(bank.textbook(t["name"]) for t in bank.curriculum(1))
+    assert bank.textbook("等差数列") == (books["二"], 17)
     with workspace_context(WorkspaceScope("study", tmp_path, tmp_path / "student")):
         assert bank.textbook("等差数列") is None
     user.is_admin = False

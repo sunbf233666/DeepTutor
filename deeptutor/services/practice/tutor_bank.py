@@ -14,6 +14,7 @@ from . import exam_bank
 from .exam_schema import CURRICULUM
 from .tutor_drills import drills
 from .tutor_lessons import lesson_for
+from .tutor_readings import MANDATORY_READING
 
 # Reviewed against the actual rendered question, not its filename, extracted
 # formula text, year or database ID. Explanations are original. An edited image
@@ -131,12 +132,14 @@ _READING = {
 
 def textbook(topic: str) -> tuple[Path, int] | None:
     """Resolve a known local book and a one-based PDF page, never a supplied path."""
-    entry = _READING.get(topic)
+    mandatory = MANDATORY_READING.get(topic)
+    entry = mandatory or _READING.get(topic)
     if not entry or not get_current_user().is_admin or current_workspace_id():
         return None
     volume, page = entry
     root = get_runtime_home().parent / "教材资源" / "高中数学·人教A版"
-    path = root / f"普通高中教科书·数学（A版）选择性必修 第{volume}册.pdf"
+    series = "必修" if mandatory else "选择性必修"
+    path = root / f"普通高中教科书·数学（A版）{series} 第{volume}册.pdf"
     if not path.is_file() or path.resolve() != path.absolute():
         return None
     return path, page
