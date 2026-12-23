@@ -65,7 +65,7 @@ def _rehearsal_ports() -> Ports:
                     return Ports(*chosen)
     except OSError:
         pass
-    raise LaunchError("Cannot reserve two loopback ports for the rehearsal.")
+    raise LaunchError("无法为彩排分配两个本机端口，请稍后重试。")
 
 
 def _paper_data(source, paper):
@@ -201,12 +201,14 @@ def _provider() -> tuple[str, dict[str, str]]:
             raise ValueError
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         raise LaunchError(
-            "Check the custom Responses provider in ~/.codex/config.toml "
-            "(model, model_provider, HTTPS base_url, wire_api, env_key ending in _API_KEY)."
+            "请检查 ~/.codex/config.toml 中的自定义 Responses 服务"
+            "（model、model_provider、HTTPS base_url、wire_api 和以 _API_KEY 结尾的 env_key）。"
         ) from None
     key = os.environ.get(name, "").strip()
     if not key or not key.isprintable():
-        raise LaunchError("The provider API key environment variable is missing or invalid.")
+        raise LaunchError(
+            "找不到有效的模型密钥环境变量。请检查提供商配置，或不带 --codex-provider 启动。"
+        )
     return name, {
         "DEEPTUTOR_TUTOR_MODEL": model,
         "DEEPTUTOR_TUTOR_API_BASE": url.rstrip("/"),
@@ -217,6 +219,8 @@ def _provider() -> tuple[str, dict[str, str]]:
 def _environments(
     codex_provider: bool, *, demo: bool = False, ports: Ports = DAILY
 ) -> tuple[dict[str, str], dict[str, str]]:
+    # Check the opt-in provider before creating a new rehearsal directory.
+    provider = _provider() if codex_provider else None
     common = {k: v for k, v in os.environ.items() if not k.upper().startswith("DEEPTUTOR_TUTOR_")}
     common["DEEPTUTOR_HOME"] = str(ROOT)
     if demo:
@@ -237,6 +241,7 @@ def _environments(
     # Explicitly override Next's saved addresses for both runs. Web requests,
     # internal proxy routes and vault links must all target the same instance.
     frontend.update(
+        DEEPTUTOR_STUDENT_VIEW="1",
         BACKEND_PORT=str(ports.api),
         DEEPTUTOR_API_BASE_URL=ports.api_url,
         NEXT_PUBLIC_API_BASE=ports.api_url,
@@ -248,8 +253,8 @@ def _environments(
             NEXT_PUBLIC_AUTH_ENABLED="false",
             DEEPTUTOR_AUTH_ENABLED="false",
         )
-    if codex_provider:
-        name, settings = _provider()
+    if provider:
+        name, settings = provider
         backend.pop(name, None)
         if WINDOWS:
             backend.pop(name.upper(), None)
@@ -262,9 +267,9 @@ def _commands(ports: Ports = DAILY) -> tuple[list[str], list[str]]:
     python = ROOT / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     if not python.is_file():
-        raise LaunchError("Install the project dependencies in .venv first.")
+        raise LaunchError("请先在 .venv 中安装项目依赖。")
     if not npm or not (ROOT / "web/node_modules/next/dist/bin/next").is_file():
-        raise LaunchError("Install Node.js and run npm --prefix web ci --legacy-peer-deps first.")
+        raise LaunchError("请安装 Node.js，随后运行 npm --prefix web ci --legacy-peer-deps。")
     backend = [
         str(python),
         "-X",
@@ -287,9 +292,7 @@ def _available(port: int) -> None:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             sock.bind((HOST, port))
     except OSError:
-        raise LaunchError(
-            f"Cannot use {HOST}:{port}. Close the previous instance or free this port first."
-        ) from None
+        raise LaunchError(f"本机地址 {HOST}:{port} 不可用，请先确认端口占用情况。") from None
 
 
 def _start(command, env, name, stack, launcher):
@@ -326,7 +329,7 @@ def _start(command, env, name, stack, launcher):
             win32job.AssignProcessToJobObject(job, int(child._handle))
             threads = psutil.Process(child.pid).threads()
             if len(threads) != 1:
-                raise LaunchError("Unexpected Windows launcher state.")
+                raise LaunchError("Windows 启动进程状态异常，请重新启动。")
             thread = win32api.OpenThread(win32con.THREAD_SUSPEND_RESUME, False, threads[0].id)
             try:
                 win32process.ResumeThread(thread)
@@ -342,9 +345,7 @@ def _start(command, env, name, stack, launcher):
 def _check_children(processes) -> None:
     for child in processes:
         if child.process.poll() is not None:
-            raise LaunchError(
-                f"The {child.name} process exited. Check source dependencies and ports."
-            )
+            raise LaunchError(f"服务 {child.name} 已退出，请检查源码依赖和端口。")
 
 
 def _ready(processes, url, stopped, launcher) -> bool:
@@ -355,7 +356,7 @@ def _ready(processes, url, stopped, launcher) -> bool:
             _check_children(processes)
             return not stopped.is_set()
         if time.monotonic() >= deadline:
-            raise LaunchError(f"Timed out waiting for {url}.")
+            raise LaunchError(f"等待 {url} 超时，请检查服务是否启动成功。")
         stopped.wait(0.5)
     return False
 
@@ -381,7 +382,9 @@ def _stop_listener(stop):
     handle = win32event.CreateEvent(None, True, False, _stop_name())
     if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
         handle.Close()
-        raise LaunchError("A maths tutor is already running from this checkout.")
+        raise LaunchError(
+            "数学家教已在运行。切换模式前请先双击「停止数学家教.cmd」，再启动需要的版本。"
+        )
 
     def watch():
         while not stop.is_set():
@@ -404,7 +407,7 @@ def _stop_listener(stop):
 def _stop_running() -> None:
     """Never terminate an arbitrary PID or another app listening on these ports."""
     if not WINDOWS:
-        raise LaunchError("Use Ctrl+C in the terminal that started the tutor.")
+        raise LaunchError("请在启动数学家教的终端按 Ctrl+C。")
 
     import pywintypes
     import win32event
@@ -416,11 +419,11 @@ def _stop_running() -> None:
         except pywintypes.error as exc:
             if exc.winerror == winerror.ERROR_FILE_NOT_FOUND:
                 return None
-            raise LaunchError("Could not reach the local maths tutor.") from None
+            raise LaunchError("无法连接本机数学家教。") from None
 
     handle = open_listener()
     if handle is None:
-        print("No maths tutor is running from this checkout.")
+        print("当前目录没有运行中的数学家教。")
         return
     try:
         win32event.SetEvent(handle)
@@ -431,10 +434,10 @@ def _stop_running() -> None:
         time.sleep(0.2)
         check = open_listener()
         if check is None:
-            print("Maths tutor stopped.")
+            print("数学家教已停止。")
             return
         check.Close()
-    raise LaunchError("Stop requested. Please wait for the launcher to finish.")
+    raise LaunchError("已请求停止，请等待启动程序关闭。")
 
 
 def _local_app(app, ports: Ports):
@@ -525,7 +528,7 @@ def _shutdown(processes, stop_handle, launcher):
             try:
                 child.process.wait(timeout=55)
             except subprocess.TimeoutExpired:
-                print("The API did not finish in time. Closing the tutor jobs.", flush=True)
+                print("后端响应超时，正在关闭本次启动的进程。", flush=True)
 
 
 def _run(args) -> None:
@@ -555,17 +558,20 @@ def _run(args) -> None:
                 original = signal.signal(sig, lambda *_: stopped.set())
                 stack.callback(signal.signal, sig, original)
         try:
-            print("Starting local DeepTutor API...", flush=True)
+            print("正在启动 DeepTutor 本机服务…", flush=True)
             processes.append(_start(api_cmd, backend, "backend", stack, launcher))
             if not _ready(processes, ports.api_url + "/health", stopped, launcher):
                 return
             # A slow API startup may have allowed another instance to start.
             _available(ports.web)
-            print("Preparing the maths tutor page...", flush=True)
+            print("正在准备数学家教页面…", flush=True)
             processes.append(_start(web_cmd, frontend, "frontend", stack, launcher))
             if not _ready(processes, ports.start_url, stopped, launcher):
                 return
-            print(f"Ready: {ports.start_url}\nPress Ctrl+C here to stop both services.", flush=True)
+            print(
+                f"数学家教已就绪  {ports.start_url}\n请保留此窗口。按 Ctrl+C 可停止前后端服务。",
+                flush=True,
+            )
             if not args.no_browser:
                 launcher._open_frontend_in_browser(ports.start_url)
             while not stopped.wait(0.5):
@@ -609,11 +615,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"DeepTutor: {exc}", file=sys.stderr)
         return 1
     except ImportError:
-        print("DeepTutor: install server and parsing requirements in .venv.", file=sys.stderr)
+        print("请检查 .venv 中的服务端与文档解析依赖。", file=sys.stderr)
         return 1
     except Exception:
         print(
-            "DeepTutor could not start or stop cleanly. Check dependencies and ports.",
+            "DeepTutor 启停失败，请检查项目依赖和端口。",
             file=sys.stderr,
         )
         return 1

@@ -79,6 +79,7 @@ def test_basic_mode_does_not_access_codex(script, monkeypatch):
     assert backend["DEEPTUTOR_TUTOR_PUBLIC_URL"] == "http://127.0.0.1:3785/learning/tutor"
     assert "DEEPTUTOR_TUTOR_MODEL" not in backend and "DEEPTUTOR_TUTOR_API_KEY" not in backend
     assert frontend["BACKEND_PORT"] == "8137"
+    assert frontend["DEEPTUTOR_STUDENT_VIEW"] == "1"
     assert frontend["DEEPTUTOR_API_BASE_URL"] == "http://127.0.0.1:8137"
     assert "STUDY_API_KEY" not in frontend
     assert not any(key.startswith("DEEPTUTOR_TUTOR_") for key in frontend)
@@ -155,7 +156,7 @@ def test_missing_or_invalid_config_and_missing_key(script, tmp_path):
         script._provider()
     assert "this =" not in str(exc.value)
     path.write_text(CONFIG, encoding="utf-8")
-    with pytest.raises(script.LaunchError, match="environment variable"):
+    with pytest.raises(script.LaunchError, match="环境变量"):
         script._provider()
 
 
@@ -257,6 +258,13 @@ def test_missing_secret_and_early_failures_never_print_values(script, running, t
     launcher._terminate_all.assert_called_once_with([running[0]])
     launcher._open_frontend_in_browser.assert_not_called()
     assert "test-value" not in "".join(capsys.readouterr())
+
+
+def test_missing_provider_creates_no_rehearsal_files(script, tmp_path):
+    config_file(tmp_path)
+    with pytest.raises(script.LaunchError, match="环境变量"):
+        script._environments(True, demo=True)
+    assert not list(tmp_path.glob("数学家教彩排-*"))
 
 
 def test_frontend_timeout_stops_both(script, running, monkeypatch):
@@ -460,7 +468,7 @@ def test_rehearsal_rejects_daily_ports_and_uses_two_free_loopback_ports(script):
     for sock in sockets:
         sock.bind.assert_called_once_with(("127.0.0.1", 0))
     script.socket.socket.side_effect = OSError
-    with pytest.raises(script.LaunchError, match="loopback ports"):
+    with pytest.raises(script.LaunchError, match="本机端口"):
         script._rehearsal_ports()
 
 
@@ -609,7 +617,7 @@ def test_stop_listener_only_signals_own_event(script, tmp_path, monkeypatch, cap
         assert not stopped.is_set()
         monkeypatch.setattr(script, "ROOT", original)
         with (
-            pytest.raises(script.LaunchError, match="already running"),
+            pytest.raises(script.LaunchError, match="已在运行"),
             script._stop_listener(Event()),
         ):
             pass
@@ -618,5 +626,5 @@ def test_stop_listener_only_signals_own_event(script, tmp_path, monkeypatch, cap
         assert stopped.wait(4)
     sender.join(5)
     assert not sender.is_alive()
-    assert "Maths tutor stopped." in capsys.readouterr().out
+    assert "数学家教已停止。" in capsys.readouterr().out
     assert script.main(["--stop"]) == 0

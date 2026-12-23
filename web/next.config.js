@@ -135,10 +135,10 @@ const nextConfig = {
     proxyTimeout: 30 * 60 * 1000,
   },
 
-  // Move dev indicator to bottom-right corner
-  devIndicators: {
-    position: "bottom-right",
-  },
+  // Keep narrow exercise controls clear when launched in student mode.
+  devIndicators: process.env.DEEPTUTOR_STUDENT_VIEW === "1"
+    ? false
+    : { position: "bottom-right" },
 
   // Transpile mermaid and related packages for proper ESM handling
   transpilePackages: ["mermaid"],
