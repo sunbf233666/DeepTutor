@@ -124,6 +124,22 @@ def test_course_and_map(student):
         assert not any(".sqlite" in name for name in archive.namelist())
 
 
+@pytest.mark.parametrize(
+    ("goal", "topics", "count"), [("高一", 74, 76), ("高二", 54, 66), ("高三总复习", 141, 155)]
+)
+def test_offline_collection_covers_every_grade_without_keys(student, goal, topics, count):
+    response = student.post("/course/profile", json={"goal": goal})
+    assert response.status_code == 200
+    course = response.json()
+    assert len(course["topics"]) == topics
+    assert all(t["count"] for t in course["topics"])
+    assert len(course["collection"]) == count
+    assert all(
+        q["source"] == "drill" and not {"answer", "explanation"}.intersection(q)
+        for q in course["questions"] + course["collection"]
+    )
+
+
 def test_rehearsal_status_is_server_only(student, monkeypatch):
     monkeypatch.delenv("DEEPTUTOR_TUTOR_REHEARSAL", raising=False)
     assert not student.get("/course?rehearsal=1").json()["rehearsal"]

@@ -14,7 +14,9 @@ from . import exam_bank
 from .exam_schema import CURRICULUM
 from .tutor_drills import drills
 from .tutor_lessons import lesson_for
+from .tutor_mandatory_drills import mandatory_drills
 from .tutor_readings import MANDATORY_READING
+from .tutor_review_drills import review_drills
 
 # Reviewed against the actual rendered question, not its filename, extracted
 # formula text, year or database ID. Explanations are original. An edited image
@@ -237,7 +239,7 @@ def questions() -> list[dict]:
     """Use negative IDs for drills and preserve the positive IDs of scoped papers."""
     result = [
         dict(item, source="drill", paper="原创练习", number=-item["id"], year=None)
-        for item in drills()
+        for item in (*drills(), *mandatory_drills(), *review_drills())
     ]
     path = exam_bank.bank_path().resolve()
     version = _version(path)
