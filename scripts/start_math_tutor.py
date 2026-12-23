@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 from hashlib import sha256
 import json
 import os
@@ -342,6 +342,83 @@ def _ready(processes, url, stopped, launcher) -> bool:
     return False
 
 
+def _stop_name() -> str:
+    """Session-local event for this checkout, shared only by our Windows launcher."""
+    source = str(ROOT.resolve()).casefold()
+    return "Local\\DeepTutor.Math." + sha256(source.encode("utf-8")).hexdigest()[:24]
+
+
+@contextmanager
+def _stop_listener(stop):
+    if not WINDOWS:
+        yield
+        return
+
+    from threading import Thread
+
+    import win32api
+    import win32event
+    import winerror
+
+    handle = win32event.CreateEvent(None, True, False, _stop_name())
+    if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
+        handle.Close()
+        raise LaunchError("A maths tutor is already running from this checkout.")
+
+    def watch():
+        while not stop.is_set():
+            if win32event.WaitForSingleObject(handle, 250) == win32event.WAIT_OBJECT_0:
+                stop.set()
+                return
+
+    watcher = Thread(target=watch, daemon=True)
+    try:
+        watcher.start()
+        yield
+    finally:
+        stop.set()
+        win32event.SetEvent(handle)
+        if watcher.ident is not None:
+            watcher.join()
+        handle.Close()
+
+
+def _stop_running() -> None:
+    """Never terminate an arbitrary PID or another app listening on these ports."""
+    if not WINDOWS:
+        raise LaunchError("Use Ctrl+C in the terminal that started the tutor.")
+
+    import pywintypes
+    import win32event
+    import winerror
+
+    def open_listener():
+        try:
+            return win32event.OpenEvent(win32event.EVENT_MODIFY_STATE, False, _stop_name())
+        except pywintypes.error as exc:
+            if exc.winerror == winerror.ERROR_FILE_NOT_FOUND:
+                return None
+            raise LaunchError("Could not reach the local maths tutor.") from None
+
+    handle = open_listener()
+    if handle is None:
+        print("No maths tutor is running from this checkout.")
+        return
+    try:
+        win32event.SetEvent(handle)
+    finally:
+        handle.Close()
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        time.sleep(0.2)
+        check = open_listener()
+        if check is None:
+            print("Maths tutor stopped.")
+            return
+        check.Close()
+    raise LaunchError("Stop requested. Please wait for the launcher to finish.")
+
+
 def _run(args) -> None:
     if args.demo:
         print("彩排模式每次运行都会新建文件夹，退出后不会自动删除。", flush=True)
@@ -355,7 +432,7 @@ def _run(args) -> None:
     backend, frontend = _environments(args.codex_provider, demo=args.demo)
     stopped = Event()
     processes = []
-    with ExitStack() as stack:
+    with _stop_listener(stopped), ExitStack() as stack:
         for name in ("SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"):
             sig = getattr(signal, name, None)
             if sig is not None:
@@ -399,9 +476,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Use the custom Responses provider and its API key environment variable from ~/.codex/config.toml.",
     )
+    parser.add_argument(
+        "--stop", action="store_true", help="Stop this checkout's Windows tutor and its services."
+    )
     args = parser.parse_args(argv)
+    if args.stop and (args.codex_provider or args.demo or args.no_browser):
+        parser.error("--stop cannot be combined with launch options.")
     try:
-        _run(args)
+        if args.stop:
+            _stop_running()
+        else:
+            _run(args)
     except KeyboardInterrupt:
         return 0
     except LaunchError as exc:

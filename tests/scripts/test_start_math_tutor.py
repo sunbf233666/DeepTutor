@@ -202,6 +202,7 @@ def running(script, monkeypatch):
     monkeypatch.setattr(script, "_commands", Mock(return_value=(["backend"], ["frontend"])))
     monkeypatch.setattr(script, "_available", Mock())
     monkeypatch.setattr(script, "_start", Mock(side_effect=children))
+    monkeypatch.setattr(script, "_stop_listener", lambda _event: nullcontext())
     event = Mock()
     event.is_set.return_value = False
     event.wait.return_value = True
@@ -475,3 +476,46 @@ def test_demo_flag_combinations_and_fresh_persistent_sibling(script, running, tm
     default, _ = script._environments(False)
     assert default["DEEPTUTOR_HOME"] == str(script.ROOT)
     assert default["DEEPTUTOR_MATH_BANK"] == "private-bank"
+
+
+def test_stop_has_no_model_or_child_startup(script, monkeypatch):
+    stop = Mock()
+    monkeypatch.setattr(script, "_stop_running", stop)
+    monkeypatch.setattr(script, "_commands", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(script, "_provider", Mock(side_effect=AssertionError))
+    assert script.main(["--stop"]) == 0
+    stop.assert_called_once_with()
+    with pytest.raises(SystemExit):
+        script.main(["--stop", "--demo"])
+
+
+def test_listener_is_scoped_by_checkout(script, monkeypatch, tmp_path):
+    name = script._stop_name()
+    monkeypatch.setattr(script, "ROOT", tmp_path / "another checkout")
+    assert script._stop_name() != name
+    assert "source tree" not in name
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="uses a per-checkout Windows event")
+def test_stop_listener_only_signals_own_event(script, tmp_path, monkeypatch, capsys):
+    from threading import Event, Thread
+
+    original = script.ROOT
+    stopped = Event()
+    with script._stop_listener(stopped):
+        monkeypatch.setattr(script, "ROOT", tmp_path / "unrelated")
+        assert script.main(["--stop"]) == 0
+        assert not stopped.is_set()
+        monkeypatch.setattr(script, "ROOT", original)
+        with (
+            pytest.raises(script.LaunchError, match="already running"),
+            script._stop_listener(Event()),
+        ):
+            pass
+        sender = Thread(target=script._stop_running)
+        sender.start()
+        assert stopped.wait(4)
+    sender.join(5)
+    assert not sender.is_alive()
+    assert "Maths tutor stopped." in capsys.readouterr().out
+    assert script.main(["--stop"]) == 0
