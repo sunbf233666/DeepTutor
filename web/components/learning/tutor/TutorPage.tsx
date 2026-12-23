@@ -81,6 +81,7 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
   const [qid, setQid] = useState<number | null>(null)
   const [assessment, setAssessment] = useState<Assessment | null>(null)
   const scroller = useRef<HTMLElement>(null)
+  const discuss = useRef<() => void>(null)
   const lock = useRef(false)
   const initial = useRef(start)
   const pending = useRef<{ key: string; file?: File | null; id: string } | null>(null)
@@ -380,6 +381,15 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
                     model={course.model}
                     onFollow={follow}
                     onUploadPaper={() => openTool('papers')}
+                    onDiscuss={
+                      assessment &&
+                      course.attempts[0]?.review.question_id === assessment.question_id
+                        ? () => {
+                            switchView('chat')
+                            discuss.current?.()
+                          }
+                        : undefined
+                    }
                   />
                 </div>
                 <div hidden={view !== 'chat'}>
@@ -387,6 +397,7 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
                     key={current.name + course.model.name + course.model.host}
                     state={course}
                     busy={busy}
+                    discuss={discuss}
                     onSend={send}
                     onSave={(text, previous) =>
                       run(async () => {

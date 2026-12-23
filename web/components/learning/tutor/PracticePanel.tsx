@@ -14,6 +14,7 @@ import {
   ImagePlus,
   Lightbulb,
   LoaderCircle,
+  MessageCircle,
   MonitorCheck,
   PenLine,
   RotateCcw,
@@ -216,6 +217,7 @@ function Attempt({
   submitting,
   assessment,
   onFollow,
+  onDiscuss,
 }: AttemptProps) {
   const fieldId = useId()
   const [choice, setChoice] = useState('')
@@ -306,6 +308,7 @@ function Attempt({
           solution={solution}
           photo={image ? photo : null}
           onFollow={onFollow}
+          onDiscuss={onDiscuss}
           retry={retry}
           busy={busy}
         />
@@ -539,6 +542,7 @@ function Review({
   solution,
   photo,
   onFollow,
+  onDiscuss,
   retry,
   busy,
 }: {
@@ -546,6 +550,7 @@ function Review({
   solution: string
   photo: Photo | null
   onFollow: PracticePanelProps['onFollow']
+  onDiscuss?: PracticePanelProps['onDiscuss']
   retry: () => void
   busy: boolean
 }) {
@@ -623,6 +628,12 @@ function Review({
           <RotateCcw size={15} aria-hidden />
           {pending ? labels.edit : labels.retry}
         </button>
+        {onDiscuss && !pending && (
+          <button type="button" disabled={busy} onClick={onDiscuss} className={styles.outline}>
+            <MessageCircle size={15} aria-hidden />
+            {'追问这道题'}
+          </button>
+        )}
         {recommendation && (
           <button
             type="button"

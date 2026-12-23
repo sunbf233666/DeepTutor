@@ -56,4 +56,5 @@ export type PracticePanelProps = {
   model: TutorModel
   onFollow: (recommendation: Recommendation) => void
   onUploadPaper: () => void
+  onDiscuss?: () => void
 }

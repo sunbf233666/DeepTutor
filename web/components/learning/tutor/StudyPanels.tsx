@@ -352,7 +352,13 @@ export function Review({
             <button
               type="button"
               className={s.textButton}
-              onClick={() => onTry(topic, review.question_id)}
+              onClick={() => {
+                const goal = state.topics.some(t => t.name === topic)
+                  ? topic
+                  : review.changes.find(change => state.topics.some(t => t.name === change.name))
+                      ?.name
+                if (goal) onTry(goal, review.question_id)
+              }}
             >
               {'重做这道题'}
               <ArrowRight size={15} />

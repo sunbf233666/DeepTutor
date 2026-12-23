@@ -162,6 +162,49 @@ it('follows the Obsidian practice link and shows a local assessment with a new r
     expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
   )
 })
+it('moves from grading to a draft question without sending, losing a draft or grading twice', async () => {
+  const review = {
+    question_id: -1,
+    source: 'verified' as const,
+    verdict: 'incorrect' as const,
+    feedback: '结果有误',
+    steps: [],
+    changes: [],
+    next_hint: '检查间隔',
+    recommendation: null,
+  }
+  vi.mocked(api.submitAttempt).mockImplementation(async () => {
+    state = {
+      ...example(),
+      attempts: [
+        {
+          topic: first.name,
+          title: q.title,
+          solution: '答案：A',
+          created: '',
+          has_image: false,
+          review,
+        },
+      ],
+    }
+    return review
+  })
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('练一练')
+  fireEvent.click(screen.getByRole('radio', { name: /A\s*选项甲/ }))
+  click('提交作答')
+  await screen.findByText('追问这道题')
+  click('追问这道题')
+  const input = screen.getByLabelText('给数学家教发消息')
+  expect(input).toHaveValue('我刚才哪一步错了？')
+  fireEvent.change(input, { target: { value: '我草稿里的疑问' } })
+  click('练一练')
+  click('追问这道题')
+  expect(input).toHaveValue('我草稿里的疑问')
+  expect(api.tutorChat).not.toHaveBeenCalled()
+  expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+})
 it('keeps unsent text on failure and reuses the same id for a retry, with local mode as default', async () => {
   vi.mocked(api.tutorChat)
     .mockRejectedValueOnce(new Error('暂时离线'))

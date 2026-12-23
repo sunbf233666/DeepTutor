@@ -1,6 +1,6 @@
 'use client'
 
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   ArrowUp,
   BookMarked,
@@ -27,9 +27,10 @@ type Props = {
   onSave: (text: string, previous: string) => Promise<boolean>
   onPick: (topic: string) => void
   onVault: () => void
+  discuss?: Ref<() => void>
 }
 
-export function Conversation({ state, busy, onSend, onSave, onPick, onVault }: Props) {
+export function Conversation({ state, busy, onSend, onSave, onPick, onVault, discuss }: Props) {
   const { current, model, history, vault } = state
   const last = state.attempts[0]
   const missed = ['partial', 'incorrect'].includes(last?.review.verdict)
@@ -47,6 +48,15 @@ export function Conversation({ state, busy, onSend, onSave, onPick, onVault }: P
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
   }, [history, busy])
+  useImperativeHandle(
+    discuss,
+    () => () => {
+      setMessage(draft => draft || (missed ? '我刚才哪一步错了？' : '请讲解一下上一题的解题思路'))
+      // Wait until the panel is visible. Never submit on the learner's behalf.
+      requestAnimationFrame(() => input.current?.focus())
+    },
+    [missed]
+  )
   function fill(text: string) {
     setMessage(text)
     input.current?.focus()
