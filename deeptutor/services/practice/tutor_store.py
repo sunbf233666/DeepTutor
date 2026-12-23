@@ -175,7 +175,12 @@ def _prepare(topic: str, request_id: str, qid: int | None = None) -> dict:
         if prior:
             return {"prior": prior}
         if qid is None:
-            return {"history": record.messages(db, topic), "topics": topics}
+            latest = record.attempts(db, [topic], limit=1)
+            return {
+                "history": record.messages(db, topic),
+                "topics": topics,
+                "latest": latest[0] if latest else None,
+            }
     selected = next((q for q in bank.questions() if q["id"] == qid and topic in q["tags"]), None)
     if not selected:
         raise ValueError("当前知识点没有这道题，请刷新题库后重试。")

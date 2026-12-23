@@ -162,6 +162,18 @@ def test_model_only_updates_substantiated_skills(student, monkeypatch):
     assert "evidence" not in result
 
 
+def test_followup_uses_only_latest_topic_review_without_another_grade(student):
+    create(student)
+    attempt(student, "C")
+    reply = chat(student, "我刚才哪一步错了？").json()
+    assert "无法确定" in reply["reply"] and "第六项" in reply["reply"]
+    assert "没有可回看" in chat(student, "我刚才哪一步错了？", topic="等比数列").json()["reply"]
+    assert "推导错因未确认" in chat(student, "记住这道题的错因").json()["addition"]
+    assert store.state()["current"]["attempts"] == 1
+    attempt(student, "B")
+    assert not chat(student, "记住这道题的错因").json()["addition"]
+
+
 def test_local_discussion_and_obsidian_roundtrip(student):
     create(student)
     assert not chat(student, "公差是什么？").json()["addition"]

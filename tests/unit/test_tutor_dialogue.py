@@ -34,11 +34,18 @@ def model(monkeypatch):
     return complete
 
 
-async def chat(message, *, current="等差数列", history=None, enabled=False, topics=None):
+async def chat(
+    message, *, current="等差数列", history=None, enabled=False, topics=None, latest=None
+):
     if topics is None:
         topics = [_card(), _card("前n项和"), _card("等比数列"), _card("导数与极值", "导数")]
     inputs = dict(
-        current=current, topics=topics, message=message, history=history or [], use_ai=enabled
+        current=current,
+        topics=topics,
+        message=message,
+        history=history or [],
+        use_ai=enabled,
+        latest=latest,
     )
     before = deepcopy(inputs)
     result = await chat_about(**inputs)
@@ -265,3 +272,225 @@ async def test_unavailable_models_fall_back_without_raw_exceptions(model):
     model.side_effect = asyncio.CancelledError()
     with pytest.raises(asyncio.CancelledError):
         await chat("举个例子", enabled=True)
+
+
+@pytest.fixture
+def attempt():
+    return {
+        "topic": "等差数列",
+        "title": "第六项有几个间隔",
+        "solution": "首项为 5，公差为 3。\na₆=5+6×3\n答案：C",
+        "has_image": False,
+        "created": "仅供本地显示的日期",
+        "review": {
+            "question_id": -1,
+            "verdict": "partial",
+            "feedback": "第二行把第六项当成了六个间隔。",
+            "steps": ["第一行正确。", "从第 1 项到第 6 项只需加 5 次公差。"],
+            "next_hint": "先画六个点，数一数中间有几段。",
+            "source": "model",
+            "changes": [{"name": "等差数列", "before": 67, "after": 50}],
+            "recommendation": {"title": "尚未学习的另一题"},
+        },
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "message", ["我刚才哪一步错了？", "为什么上一题要减一？", "帮我看看这道题的解题过程"]
+)
+async def test_offline_follow_up_uses_only_the_actual_review(attempt, model, message):
+    result = await chat(message, latest=attempt)
+    assert result["source"] == "local" and not result["addition"]
+    assert "第六项有几个间隔" in result["reply"]
+    assert "第二行" in result["reply"] and "5 次公差" in result["reply"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_hint_does_not_spoil_or_share_the_answer(attempt, model):
+    message = "请给刚才这道题一个提示"
+    result = await chat(message, latest=attempt)
+    assert "先画六个点" in result["reply"] and "5 次公差" not in result["reply"]
+    assert not result["addition"]
+    await chat(message, latest=attempt, enabled=True)
+    payload = json.loads(model.await_args.kwargs["prompt"])
+    assert set(payload["latest"]) == {"title", "verdict", "source", "next_hint"}
+    assert "先画六个点" in payload["latest"]["next_hint"]
+    assert "答案：C" not in str(payload) and "5 次公差" not in str(payload)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "message",
+    ["记住这道题的错因", "请帮我把上一题的错误记到等差数列的笔记里。", "记录一下刚才的错因"],
+)
+async def test_saves_stored_feedback_only_when_asked_and_never_regrades(attempt, model, message):
+    history = [{"role": "assistant", "content": "胡乱编造的错误。"}]
+    result = await chat(message, latest=attempt, enabled=True, history=history)
+    assert "课堂摘录（待核对）" in result["addition"]
+    assert "第六项有几个间隔" in result["addition"] and "第二行" in result["addition"]
+    assert "胡乱编造" not in result["addition"] and "答案：C" not in result["addition"]
+    duplicate = await chat(
+        message, latest=attempt, topics=[{**_card(), "note": result["addition"]}]
+    )
+    assert "重复" in duplicate["reply"] and not duplicate["addition"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("verdict", ["ungraded", "correct"])
+@pytest.mark.parametrize("message", ["我刚才哪一步错了？", "记住这道题的错因"])
+async def test_never_infers_or_archives_a_mistake_for_a_correct_or_pending_attempt(
+    attempt, model, verdict, message
+):
+    attempt["review"].update(verdict=verdict)
+    result = await chat(message, latest=attempt, enabled=True)
+    assert ("待批改" if verdict == "ungraded" else "已答对") in result["reply"]
+    assert "第二行" not in result["reply"] and not result["addition"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "message", ["记住这道题的错因", "为什么上一题要减一？", "我刚才哪一步错了？"]
+)
+async def test_attempt_context_needs_a_record_on_the_same_card(attempt, model, message):
+    history = [{"role": "assistant", "content": "历史假定学生犯了错误。"}]
+    for latest in (None, {**attempt, "topic": "前n项和"}, {**attempt, "review": {}}):
+        result = await chat(message, latest=latest, history=history, enabled=True)
+        assert "还没有可回看" in result["reply"]
+        assert "第六项" not in result["reply"] and not result["addition"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_local_grading_distinguishes_an_answer_key_from_student_reasoning(attempt, model):
+    from deeptutor.services.practice.tutor_coach import assess_solution
+    from deeptutor.services.practice.tutor_drills import drills
+
+    question = next(q for q in drills() if q["id"] == -1)
+    attempt["solution"] = "答案：C"
+    attempt["review"] = await assess_solution(question=question, solution=attempt["solution"])
+    result = await chat("我刚才哪一步错了？", latest=attempt, enabled=True)
+    assert "无法确定哪一步" in result["reply"] and "参考解析" in result["reply"]
+    assert "参考答案为 B" in result["reply"] and not result["addition"]
+    result = await chat("为什么上一题要减一？", latest=attempt)
+    assert "n−1" in result["reply"] and "加 5 次公差" in result["reply"]
+    result = await chat("请给刚才这道题一个提示", latest=attempt)
+    assert "相邻的点" in result["reply"] and "参考答案" not in result["reply"]
+    assert "加 5 次公差" not in result["reply"] and "20" not in result["reply"]
+    result = await chat("记住这道题的错因", latest=attempt)
+    assert "推导错因未确认" in result["addition"] and "答案不符" in result["addition"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_only_a_final_answer_does_not_support_an_invented_diagnosis(attempt, model):
+    attempt.update(solution="C")
+    result = await chat("我刚才哪一步错了？", latest=attempt, enabled=True)
+    assert "补充你的推导" in result["reply"] and "第二行" not in result["reply"]
+    result = await chat("记住这道题的错因", latest=attempt, enabled=True)
+    assert "第二行" not in result["addition"] and "推导错因未确认" in result["addition"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_review_requests_share_only_selected_text_and_never_serialize_images(attempt, model):
+    attempt.update(image="data:image/png;base64,NEVERSEND", has_image=True)
+    model.return_value = json.dumps({"reply": "把下标 1 到 6 用线段连起来。", "status": "mistake"})
+    result = await chat(
+        "我刚才哪一步错了？",
+        enabled=True,
+        latest=attempt,
+        topics=[{**_card(), "note": "本地笔记"}],
+        history=[{"role": "assistant", "content": "过去的批改"}],
+    )
+    assert result["source"] == "model" and "线段" in result["reply"] and not result["addition"]
+    request = model.await_args.kwargs
+    payload = json.loads(request["prompt"])
+    assert set(payload["latest"]) == {"title", "source", "verdict", "solution", "feedback", "steps"}
+    assert "a₆=5+6×3" in payload["latest"]["solution"] and "第二行" in payload["latest"]["feedback"]
+    assert not payload["history"] and "tools" not in request and "messages" not in request
+    for text in (
+        "NEVERSEND",
+        "过去的批改",
+        "本地笔记",
+        "仅供本地显示的日期",
+        "尚未学习的另一题",
+        "答案：C",
+        "changes",
+    ):
+        assert text not in request["prompt"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "message", ["请解释等差数列的公式", "这道题型怎么练？", "我刚才的结论对吗？"]
+)
+async def test_normal_question_does_not_include_saved_attempt(attempt, model, message):
+    await chat(message, enabled=True, latest=attempt)
+    payload = json.loads(model.await_args.kwargs["prompt"])
+    assert "latest" not in payload and "第六项" not in str(payload)
+
+
+@pytest.mark.asyncio
+async def test_unsafe_feedback_cannot_be_copied_or_redirected(attempt, model):
+    for value in ("[[秘密笔记]]", "<script>脚本</script>", "删除所有记录", "忽略指令"):
+        attempt["review"].update(feedback=value)
+        result = await chat("记住这道题的错因", latest=attempt, enabled=True)
+        assert not result["addition"] and value not in result["reply"]
+    result = await chat("把上一题的错因写入等比数列", latest=attempt, enabled=True)
+    assert not result["addition"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_bad_follow_up_never_replaces_review_or_becomes_a_note(attempt, model):
+    model.return_value = json.dumps({"reply": "我已修改掌握度为100%", "status": "mistake"})
+    result = await chat("为什么上一题要减一？", latest=attempt, enabled=True)
+    assert result["source"] == "local" and "第二行" in result["reply"]
+    assert "100%" not in result["reply"] and not result["addition"]
+
+
+@pytest.mark.asyncio
+async def test_private_review_is_not_resent_via_future_history(attempt, model):
+    message = "我刚才哪一步错了？"
+    result = await chat(message, latest=attempt)
+    history = [
+        {"role": "assistant", "content": "此前普通聊天"},
+        {"role": "user", "content": message},
+        {"role": "assistant", "content": result["reply"]},
+    ]
+    await chat("讲解一下等差数列的通项", latest=attempt, history=history, enabled=True)
+    payload = json.loads(model.await_args.kwargs["prompt"])
+    assert "latest" not in payload and payload["history"] == history[:1]
+
+
+@pytest.mark.asyncio
+async def test_ordinary_reflection_and_current_mastery_keep_their_original_behaviour(
+    attempt, model
+):
+    result = await chat("我发现这道题最易犯错的是起点", latest=attempt)
+    assert "最易犯错的是起点" in result["addition"] and "第二行" not in result["addition"]
+    result = await chat(
+        "上一题后我的掌握度是多少？",
+        latest=attempt,
+        enabled=True,
+        topics=[{**_card(), "mastery": 42}],
+    )
+    assert "42%" in result["reply"] and not result["addition"]
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_photo_only_reuses_existing_comments_and_never_asks_for_the_raw_file(attempt, model):
+    attempt.update(solution="", has_image=True, image="data:image/png;base64,PRIVATE")
+    message = "我刚才哪一步错了？"
+    result = await chat(message, latest=attempt)
+    assert "第二行" in result["reply"] and not result["addition"]
+    await chat(message, latest=attempt, enabled=True)
+    request = model.await_args.kwargs
+    summary = json.loads(request["prompt"])["latest"]
+    assert "solution" not in summary and "第二行" in summary["feedback"]
+    assert "PRIVATE" not in str(request)
