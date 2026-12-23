@@ -20,6 +20,11 @@ def test_all_elective_topics_have_an_experiment():
                 assert lesson_for(name)["lab"], name
 
 
+def test_counting_gaps_is_separate_from_accumulating_a_sum():
+    assert lesson_for("等差数列")["lab"] == lesson_for("数列通项")["lab"] == "termGaps"
+    assert lesson_for("前n项和")["lab"] == "arithmetic"
+
+
 def test_unknown_topic_is_explicit_and_never_becomes_an_executable_lab():
     missing = lesson_for("<script>alert(1)</script>")
     assert "暂未收录" in missing["summary"]

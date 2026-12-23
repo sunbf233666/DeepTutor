@@ -4,6 +4,72 @@ import type { Experiment } from './TopicLabPlots'
 const count = { label: '项数 n', min: 1, max: 8, step: 1, start: 6 }
 const pickTerm = { axis: 'x', value: (x: number) => 1 + (x - 39) / 46 } as const
 
+// Terms occupy fixed columns, even when d = 0. The arrows count additions,
+// not the distance between numerical values on a number line.
+const termSpacing = 48
+const termX = (i: number) => 32 + termSpacing * i
+const termName = (n: number) => 'a' + '₁₂₃₄₅₆₇₈'[n - 1]
+const signed = (v: number) => String(v).replace('-', '−')
+
+function termGaps(n: number, d: number): ReturnType<Experiment['plot']> {
+  const gaps = n - 1
+  const increment = d < 0 ? signed(d) : '+' + d
+  const factor = d < 0 ? '(' + signed(d) + ')' : String(d)
+  const value = (i: number) => signed(5 + i * d)
+  const summary = n + ' 项 · ' + gaps + ' 个间隔'
+  const formula = termName(n) + ' = 5 + ' + gaps + ' × ' + factor + ' = ' + value(gaps)
+  const chart = (
+    <g textAnchor="middle" fontWeight={600} fontSize={18}>
+      {Array.from({ length: count.max }, (_, i) => {
+        const x = termX(i)
+        const reached = i < n
+        const current = i === gaps
+        const tone = current ? hot : trace
+        return (
+          <g key={i}>
+            {i > 0 && reached && (
+              <g stroke={tone} strokeWidth={2.5}>
+                <path d={'M' + (x - 42) + ' 81 q18 -48 36 0 l-8 -5 m8 5 l2 -9'} />
+                <text x={x - 24} y={44} fill={tone} stroke="none">
+                  {increment}
+                </text>
+              </g>
+            )}
+            <rect
+              x={x - 21}
+              y={85}
+              width={42}
+              height={40}
+              rx={value(i).length > 2 ? 12 : 20}
+              fill={tone}
+              fillOpacity={current ? 0.17 : reached ? 0.06 : 0}
+              stroke={tone}
+              strokeWidth={current ? 3 : 1.5}
+              strokeDasharray={reached ? undefined : '3 4'}
+              strokeOpacity={reached ? 1 : 0.4}
+            />
+            {reached && (
+              <text x={x} y={111} fill={ink} fontSize={value(i).length > 2 ? 16 : 19}>
+                {value(i)}
+              </text>
+            )}
+            <text x={x} y={149} fill={current ? hot : ink} opacity={reached ? 1 : 0.55}>
+              {termName(i + 1)}
+            </text>
+          </g>
+        )
+      })}
+      {gaps > 0 && (
+        <path d={'M32 158 v7 H' + termX(gaps) + ' v-7'} stroke={trace} strokeWidth={2} />
+      )}
+      <text x={200} y={191} fill={ink}>
+        {gaps ? '间隔数 = ' + n + ' − 1 = ' + gaps : '首项是起点 · 0 个间隔'}
+      </text>
+    </g>
+  )
+  return [chart, [summary, '加 ' + gaps + ' 次公差', formula]]
+}
+
 function series(n: number, terms: number[]) {
   const max = Math.max(1, ...terms)
   const min = Math.min(0, ...terms)
@@ -52,6 +118,14 @@ function binomial(n: number, k: number) {
 }
 
 export const numbers = {
+  termGaps: {
+    title: '到第 n 项，要加几次公差？',
+    prompt: '首项是 5。点选或拖到任一项，数一数经过的箭头。把公差调到 0 或负数，间隔数会变吗？',
+    dial: count,
+    drag: { axis: 'x', value: x => 1 + (x - termX(0)) / termSpacing },
+    second: { label: '公差 d', min: -4, max: 5, step: 1, start: 3 },
+    plot: termGaps,
+  },
   arithmetic: {
     title: '把前 n 项加起来',
     prompt: '首项是 8。点击任一柱子累加到这一项。将公差调为负数，加入负数时前 n 项和怎样变化？',
