@@ -53,6 +53,7 @@ export type TutorTurn = {
 }
 
 type Base = {
+  rehearsal?: boolean
   model: TutorModel
   bank: { drill: number; curated: number; paper: number; personal_keys?: number }
 }

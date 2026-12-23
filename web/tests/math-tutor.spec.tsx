@@ -247,6 +247,14 @@ it('lets students edit notes and read external updates without overwriting anoth
   await screen.findByText('已读取 1 个知识点的补充。')
   expect(api.syncVault).toHaveBeenCalledWith(true)
 })
+it('marks a rehearsal before and after building the map', async () => {
+  state = { bank, model, profile: null, rehearsal: true }
+  vi.mocked(api.createCourse).mockResolvedValue({ ...example(), rehearsal: true })
+  render(<TutorPage />)
+  await screen.findByText('DeepTutor · 高中数学 · 彩排模式')
+  click('生成学习地图')
+  expect(await screen.findByText('彩排模式')).toBeVisible()
+})
 it('opens a selected practice question from the reviewed collection', async () => {
   render(<TutorPage />)
   await screen.findByText('知识卡')

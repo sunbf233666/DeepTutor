@@ -215,7 +215,7 @@ export function StartCourse(props: Props) {
         <div className={styles.lead}>
           <span className={styles.kicker}>
             <Sparkles size={15} />
-            {'DeepTutor · 高中数学'}
+            {props.state.rehearsal ? 'DeepTutor · 高中数学 · 彩排模式' : 'DeepTutor · 高中数学'}
           </span>
           <h1>
             {'今天，想弄懂'}

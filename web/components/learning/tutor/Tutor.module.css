@@ -423,6 +423,17 @@
 .courseHead {
   margin: 0 0 22px;
 }
+.rehearsal {
+  display: inline-block;
+  vertical-align: middle;
+  background: var(--warm);
+  color: var(--bronze);
+  font-size: 12px;
+  font-weight: 550;
+  padding: 3px 9px;
+  border-radius: 7px;
+  margin-left: 10px;
+}
 .courseHead h1 {
   font-size: 27px;
   font-weight: 650;

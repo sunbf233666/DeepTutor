@@ -98,6 +98,7 @@ def _status(profile: dict) -> dict:
 
 def state(topic: str = "") -> dict:
     status = _model()
+    rehearsal = os.environ.get("DEEPTUTOR_TUTOR_REHEARSAL") == "1"
     questions = bank.questions()
     with record.connect() as db:
         profile = record.profile(db)
@@ -107,7 +108,7 @@ def state(topic: str = "") -> dict:
         }
         total["personal_keys"] = sum(bool(q.get("personal_key")) for q in questions)
         if not profile:
-            return {"profile": None, "model": status, "bank": total}
+            return {"profile": None, "model": status, "bank": total, "rehearsal": rehearsal}
         topics = _topics(db, profile, questions)
         name = topic or profile["focus"]
         active = _validate(topics, name)
@@ -117,6 +118,7 @@ def state(topic: str = "") -> dict:
         last = recent[0]["review"]["question_id"] if recent else None
         return {
             "profile": {"grade": plan.GRADES[profile["grade"]], "goal": profile["goal"]},
+            "rehearsal": rehearsal,
             "topics": [
                 {key: t[key] for key in ("name", "book", "chapter", "attempts", "mastery", "count")}
                 | {"has_note": bool(t["note"])}

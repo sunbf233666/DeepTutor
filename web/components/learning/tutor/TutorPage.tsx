@@ -299,7 +299,10 @@ function TutorWorkspace({
           <>
             <header className={s.courseHead}>
               <div>
-                <h1>{course.profile.grade + '数学'}</h1>
+                <h1>
+                  {course.profile.grade + '数学'}
+                  {course.rehearsal && <span className={s.rehearsal}>{'彩排模式'}</span>}
+                </h1>
                 <button
                   type="button"
                   className={s.goalLink}

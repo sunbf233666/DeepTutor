@@ -223,6 +223,7 @@ def _environments(
     frontend = {k: v for k, v in common.items() if not k.upper().endswith("_API_KEY")}
     frontend.update(BACKEND_PORT=str(API_PORT), DEEPTUTOR_API_BASE_URL=API)
     if demo:
+        backend["DEEPTUTOR_TUTOR_REHEARSAL"] = "1"
         # The Next.js development config also checks the source checkout's
         # network settings. Its explicit overrides must win for this run.
         frontend.update(
@@ -248,8 +249,10 @@ def _commands() -> tuple[list[str], list[str]]:
         raise LaunchError("Install the project dependencies in .venv first.")
     if not npm or not (ROOT / "web/node_modules/next/dist/bin/next").is_file():
         raise LaunchError("Install Node.js and run npm --prefix web ci --legacy-peer-deps first.")
-    return (
-        [
+    backend = (
+        [str(python), "-X", "utf8", str(ROOT / "scripts/start_math_tutor.py"), "--serve-api"]
+        if WINDOWS
+        else [
             str(python),
             "-m",
             "uvicorn",
@@ -258,7 +261,10 @@ def _commands() -> tuple[list[str], list[str]]:
             HOST,
             "--port",
             str(API_PORT),
-        ],
+        ]
+    )
+    return (
+        backend,
         [npm, "--prefix", "web", "run", "dev", "--", "--hostname", HOST, "--port", str(WEB_PORT)],
     )
 
@@ -375,7 +381,7 @@ def _stop_listener(stop):
     watcher = Thread(target=watch, daemon=True)
     try:
         watcher.start()
-        yield
+        yield handle
     finally:
         stop.set()
         win32event.SetEvent(handle)
@@ -409,7 +415,7 @@ def _stop_running() -> None:
         win32event.SetEvent(handle)
     finally:
         handle.Close()
-    deadline = time.monotonic() + 25
+    deadline = time.monotonic() + 65
     while time.monotonic() < deadline:
         time.sleep(0.2)
         check = open_listener()
@@ -418,6 +424,49 @@ def _stop_running() -> None:
             return
         check.Close()
     raise LaunchError("Stop requested. Please wait for the launcher to finish.")
+
+
+def _serve_api() -> None:
+    """The Windows server can drain active reviews before the job closes."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import uvicorn
+    import win32con
+    import win32event
+
+    handle = win32event.OpenEvent(win32con.SYNCHRONIZE, False, _stop_name())
+
+    class LocalServer(uvicorn.Server):
+        async def on_tick(self, counter: int) -> bool:
+            if win32event.WaitForSingleObject(handle, 0) == win32event.WAIT_OBJECT_0:
+                return True
+            return await super().on_tick(counter)
+
+    try:
+        config = uvicorn.Config(
+            "deeptutor.api.main:app", host=HOST, port=API_PORT, timeout_graceful_shutdown=50
+        )
+        LocalServer(config).run()
+    finally:
+        handle.Close()
+
+
+def _shutdown(processes, stop_handle, launcher):
+    if stop_handle is None:
+        launcher._terminate_all(processes)
+        return
+    import win32event
+
+    # Every Windows child has its own kill-on-close job. Signal Uvicorn
+    # first, then let ExitStack release both jobs. This avoids a PID lookup
+    # and the unresponsive taskkill /T command on headless Windows workers.
+    win32event.SetEvent(stop_handle)
+    for child in processes:
+        if child.name == "backend" and child.process.poll() is None:
+            try:
+                child.process.wait(timeout=55)
+            except subprocess.TimeoutExpired:
+                print("The API did not finish in time. Closing the tutor jobs.", flush=True)
 
 
 def _run(args) -> None:
@@ -433,7 +482,13 @@ def _run(args) -> None:
     backend, frontend = _environments(args.codex_provider, demo=args.demo)
     stopped = Event()
     processes = []
-    with _stop_listener(stopped), ExitStack() as stack:
+    with _stop_listener(stopped) as stop_handle, ExitStack() as stack:
+        if args.demo:
+            # Only this newly created workspace gets Chinese UI defaults.
+            ui = Path(backend["DEEPTUTOR_HOME"]) / "data/user/settings/interface.json"
+            ui.parent.mkdir(parents=True, exist_ok=True)
+            with ui.open("x", encoding="utf-8") as settings:
+                json.dump({"language": "zh", "response_language": "zh"}, settings)
         for name in ("SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"):
             sig = getattr(signal, name, None)
             if sig is not None:
@@ -456,7 +511,7 @@ def _run(args) -> None:
             while not stopped.wait(0.5):
                 _check_children(processes)
         finally:
-            launcher._terminate_all(processes)
+            _shutdown(processes, stop_handle, launcher)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -506,4 +561,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    if WINDOWS and sys.argv[1:] == ["--serve-api"]:
+        _serve_api()
+    else:
+        raise SystemExit(main())

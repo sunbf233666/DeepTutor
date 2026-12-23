@@ -171,16 +171,25 @@ def test_launch_commands_use_the_source_virtual_environment(script, monkeypatch,
         location.parent.mkdir(parents=True)
         location.touch()
     backend, frontend = script._commands()
-    assert backend == [
-        str(python),
-        "-m",
-        "uvicorn",
-        "deeptutor.api.main:app",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "8137",
-    ]
+    if windows:
+        assert backend == [
+            str(python),
+            "-X",
+            "utf8",
+            str(script.ROOT / "scripts/start_math_tutor.py"),
+            "--serve-api",
+        ]
+    else:
+        assert backend == [
+            str(python),
+            "-m",
+            "uvicorn",
+            "deeptutor.api.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8137",
+        ]
     assert frontend == [
         which.return_value,
         "--prefix",
@@ -299,6 +308,20 @@ def test_windows_job_captures_process_before_resuming(script, monkeypatch):
         assert limits["BasicLimitInformation"]["LimitFlags"] == 8192
         assert [action[0] for action in tracker.mock_calls] == ["assign", "resume"]
     job.CreateJobObject.return_value.Close.assert_called_once()
+
+
+def test_windows_drains_the_api_before_releasing_its_jobs(script, monkeypatch):
+    api, web = Mock(), Mock()
+    api.name, web.name = "backend", "frontend"
+    event = Mock()
+    monkeypatch.setitem(sys.modules, "win32event", event)
+    api.process.poll.return_value = None
+    stop = object()
+    script._shutdown([api, web], stop, launcher)
+    event.SetEvent.assert_called_once_with(stop)
+    api.process.wait.assert_called_once_with(timeout=55)
+    web.process.wait.assert_not_called()
+    launcher._terminate_all.assert_not_called()
 
 
 def test_posix_process_is_its_own_session(script, monkeypatch):
@@ -462,6 +485,8 @@ def test_demo_flag_combinations_and_fresh_persistent_sibling(script, running, tm
     assert backend["DEEPTUTOR_TUTOR_MODEL"] == "study-model"
     assert backend["DEEPTUTOR_TUTOR_CHAT"] == "1"
     assert backend["PATH"] == frontend["PATH"] == "runtime-path"
+    assert backend["DEEPTUTOR_TUTOR_REHEARSAL"] == "1"
+    assert '"language": "zh"' in (home / "data/user/settings/interface.json").read_text("utf-8")
     assert frontend["NEXT_PUBLIC_API_BASE_EXTERNAL"] == script.API
     assert frontend["NEXT_PUBLIC_AUTH_ENABLED"] == "false"
     assert "private-" not in str(frontend)

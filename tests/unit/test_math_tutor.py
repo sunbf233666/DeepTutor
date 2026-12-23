@@ -124,6 +124,14 @@ def test_course_and_map(student):
         assert not any(".sqlite" in name for name in archive.namelist())
 
 
+def test_rehearsal_status_is_server_only(student, monkeypatch):
+    monkeypatch.delenv("DEEPTUTOR_TUTOR_REHEARSAL", raising=False)
+    assert not student.get("/course?rehearsal=1").json()["rehearsal"]
+    monkeypatch.setenv("DEEPTUTOR_TUTOR_REHEARSAL", "1")
+    assert student.get("/course").json()["rehearsal"]
+    assert create(student)["rehearsal"]
+
+
 def test_public_collection_is_scoped_and_redacted():
     base = bank.drills()[0] | {"source": "drill", "year": None, "number": 1, "paper": "原创练习"}
     mixed = [
