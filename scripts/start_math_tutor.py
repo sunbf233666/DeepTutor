@@ -596,7 +596,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--codex-provider",
         action="store_true",
-        help="Use the custom Responses provider in ~/.codex/config.toml for tutoring and for chat when no model is saved.",
+        help="Optionally enable the local Responses provider for general chat only. Select a tutor model in the app.",
     )
     parser.add_argument(
         "--stop", action="store_true", help="Stop this checkout's Windows tutor and its services."

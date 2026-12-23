@@ -105,10 +105,11 @@ def _shortcut(folder: str, options: str) -> bytes:
     # non-ASCII paths work regardless of the active Windows code page.
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ -]*", folder):
         raise ValueError("请使用源代码目录内的 start_math_tutor.cmd。")
+    flags = f" {options}" if options else ""
     lines = [
         "@echo off",
         "setlocal EnableExtensions DisableDelayedExpansion",
-        f'call "%~dp0{folder}\\start_math_tutor.cmd" {options} %*',
+        f'call "%~dp0{folder}\\start_math_tutor.cmd"{flags} %*',
         'set "RESULT=%ERRORLEVEL%"',
         'if not "%RESULT%"=="0" if "%~1"=="" pause',
         "exit /b %RESULT%",
@@ -126,8 +127,8 @@ def prepare(root: Path, *, windows: bool) -> None:
     _new(root.parent / GUIDE, GUIDE_TEMPLATE.read_bytes())
     if windows:
         for title, args in (
-            ("启动数学家教", "--codex-provider"),
-            ("比赛彩排", "--demo --codex-provider"),
+            ("启动数学家教", ""),
+            ("比赛彩排", "--demo"),
             ("停止数学家教", "--stop"),
         ):
             _new(root.parent / (title + ".cmd"), _shortcut(root.name, args))

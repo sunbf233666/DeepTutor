@@ -30,15 +30,18 @@ def test_panel_accepts_the_generated_paper_and_picture(tmp_path):
         assert not photo.getexif()
         photo.load()
     for title, args in [
-        ("启动数学家教", "--codex-provider"),
-        ("比赛彩排", "--demo --codex-provider"),
+        ("启动数学家教", ""),
+        ("比赛彩排", "--demo"),
         ("停止数学家教", "--stop"),
     ]:
         script = (root.parent / (title + ".cmd")).read_bytes()
         assert b"\r\n" in script
-        assert f'call "%~dp0DeepTutor\\start_math_tutor.cmd" {args} %*' in script.decode("ascii")
+        flags = f" {args}" if args else ""
+        assert f'call "%~dp0DeepTutor\\start_math_tutor.cmd"{flags} %*' in script.decode("ascii")
+        assert b"--codex-provider" not in script
     card = root.parent / demo.GUIDE
     content = card.read_text("utf-8")
+    assert "配置大模型 API" in content and "应用选择" in content
     assert content.count('type="button" data-copy') == 4
     assert "http://127.0.0.1:3785/learning/tutor?dt_workspace=" in content
     for resource in (demo.PAPER, demo.SOLUTION):
