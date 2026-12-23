@@ -157,6 +157,8 @@ def test_step_evidence_and_idempotency(student):
     assert state["collection"][0]["tried"]
     assert state["recent"][0]["solution"] == "B"
     assert next(t for t in state["topics"] if t["name"] == "数列通项")["mastery"] is None
+    assert not store.state("数列通项")["attempts"]
+    assert state["recommendation"]["id"] != -1
     assert "掌握度 50%" in (registration.vault_root() / "知识点/等差数列.md").read_text("utf-8")
 
 
@@ -179,6 +181,15 @@ def test_model_only_updates_substantiated_skills(student, monkeypatch):
     assert result["recommendation"]["id"] != -1
     assert assessor.await_args.kwargs["use_ai"]
     assert "evidence" not in result
+    secondary = store.state("数列通项")
+    assert secondary["current"]["attempts"] == 1
+    assert secondary["attempts"] == secondary["recent"] == store.state(TOPIC)["attempts"]
+    assert len(secondary["recent"]) == 1
+    assert secondary["recommendation"]["id"] != -1
+    assert not store.state("离心率")["attempts"]
+    reply = chat(student, "我刚才哪一步错了？", topic="数列通项").json()
+    assert "核对间隔" in reply["reply"]
+    assert store.state("数列通项")["current"]["attempts"] == 1
 
 
 def test_followup_uses_only_latest_topic_review_without_another_grade(student):

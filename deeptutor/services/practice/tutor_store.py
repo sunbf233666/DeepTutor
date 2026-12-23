@@ -108,6 +108,8 @@ def state(topic: str = "") -> dict:
         active = _validate(topics, name)
         tried = record.tried(db)
         source = bank.textbook(name)
+        recent = record.attempts(db, [t["name"] for t in topics], limit=5)
+        last = recent[0]["review"]["question_id"] if recent else None
         return {
             "profile": {"grade": plan.GRADES[profile["grade"]], "goal": profile["goal"]},
             "topics": [
@@ -121,10 +123,10 @@ def state(topic: str = "") -> dict:
             "vault": _status(profile),
             "questions": plan.public_questions(questions, name, tried),
             "collection": plan.collection(questions, topics, tried),
-            "recommendation": plan.recommend(topics, questions, tried, name),
+            "recommendation": plan.recommend(topics, questions, tried, name, last=last),
             "history": record.messages(db, name),
             "attempts": record.attempts(db, [name]),
-            "recent": record.attempts(db, [t["name"] for t in topics], limit=5),
+            "recent": recent,
         }
 
 
@@ -181,7 +183,9 @@ def _prepare(topic: str, request_id: str, qid: int | None = None) -> dict:
             return {
                 "history": record.messages(db, topic),
                 "topics": topics,
-                "latest": latest[0] if latest else None,
+                # attempts() only selects the original card or a skill updated
+                # by this review. Bind the excerpt to the card being discussed.
+                "latest": {**latest[0], "topic": topic} if latest else None,
             }
     selected = next((q for q in bank.questions() if q["id"] == qid and topic in q["tags"]), None)
     if not selected:

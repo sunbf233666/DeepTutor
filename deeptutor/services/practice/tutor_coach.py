@@ -20,6 +20,18 @@ _MULTI = {"多选题", "多项选择题", "multi_choice", "multiple_select"}
 _BLANK = {"填空题", "fill_blank", "fill_in_blank"}
 _FULL_WIDTH = str.maketrans({**{n: n - 0xFEE0 for n in range(0xFF01, 0xFF5F)}, "−": "-", "　": " "})
 _FINAL = re.compile(r"^(?:(?:最终)?答案\s*(?:为|是|:|=)|(?:故|所以|因此|我)?选(?:择)?)\s*(.+)$")
+_RESULT_LABEL = re.compile(
+    r"^(?:故|所以|因此|我)?(?:(?:最终)?答案|最终结果|选(?:择|项)?[:=]?[(]?[A-D,、;]{1,7}[)]?$)",
+    re.I,
+)
+# Only explicit admissions that the source is unreadable or cannot be assessed.
+# "你漏写了条件" and "无法判断单调性" may themselves be valid mathematical feedback.
+_UNASSESSABLE = re.compile(
+    r"(?:题干|题目|原题|试题)(?:的)?(?:信息|条件|内容)?(?:缺失|不完整|不全|不足|缺少)(?:[，。；,;]|$)|"
+    r"(?:^|[，。；,;])(?:信息|条件|已知条件)不足[，,]?(?:无法|不能)(?:确定|判定|判断)(?:[，。；,;]|$)|"
+    r"(?:原图|题图|试题图|图片|解答图|作答图)(?:太模糊|看不清|无法辨认|无法识别)|"
+    r"(?:无法|不能)(?:可靠|准确|有效)?(?:批改|判分|评分|给分|判断(?:答案|作答)(?:的)?(?:正误|对错))"
+)
 
 
 def update_mastery(previous: int | None, attempts: int, evidence: float) -> int:
@@ -96,6 +108,12 @@ def _choices(value: str, multi: bool) -> set[str] | None:
     return set(letters)
 
 
+def _result_only(value: str) -> bool:
+    """A result is not independent evidence, even when transcribed from a photo."""
+    value = value.rstrip("。,;.")
+    return bool(_RESULT_LABEL.match(value) or _choices(value, True) or _number(value) is not None)
+
+
 def _verified(question: dict, given: str | None) -> dict | None:
     kind = question["kind"]
     expected = (question.get("answer") or "").strip().translate(_FULL_WIDTH)
@@ -158,6 +176,7 @@ next_hint 是可操作的下一步提示，鼓励学生自己修正。只有结�
 仅返回完整 JSON 对象。verdict 为 correct、partial、incorrect 或 ungraded。只评价有直接证据的 tags，
 每个知识点至多一次，最多 3 个。每条 evidence 的 quote 必须逐字摘自学生文本或抄录解答图片中的一处具体算式，
 source 分别为 text 或 image。不同知识点需不同证据，仅有最终答案只评首个知识点。
+部分正确或错误必须指出未得满分的证据。若不能确定哪一步失分且没有可核对的结果，返回 ungraded。
 score 范围 0 到 1，表示该步骤的得分比例。缺少证据的知识点省略，ungraded 的 evidence 为空。
 格式 {"verdict":"partial","feedback":"简评","steps":["步骤点评"],"next_hint":"具体提示",
 "evidence":[{"topic":"题目已有标签","score":0.5,"source":"text","quote":"学生原句"}]}"""
@@ -187,12 +206,16 @@ class _Review(BaseModel):
 def _assessment(review: _Review, question: dict, solution: str, image: bool) -> dict:
     if review.verdict == "ungraded":
         return _pending(review.feedback, review.next_hint)
+    if any(_UNASSESSABLE.search(line) for line in [review.feedback, *review.steps]):
+        return _pending("本次批改提示材料不足。", "请核对题干和作答是否完整清晰，再提交。")
     tags = question["tags"]
     evidence: dict[str, float] = {}
     quotes = set()
     work, _ = _answer_parts(solution)
-    text = ["".join(line.split()) for line in solution.translate(_FULL_WIDTH).splitlines()]
+    text = "\n".join("".join(line.split()) for line in solution.translate(_FULL_WIDTH).splitlines())
+    text_quotes = []
     steps = ["".join(line.split()) for line in work]
+    steps = [line for line in steps if not _result_only(line)]
     for item in review.evidence:
         quote = "".join(item.quote.translate(_FULL_WIDTH).split())
         if item.topic not in tags or item.topic in evidence or quote in quotes:
@@ -200,21 +223,27 @@ def _assessment(review: _Review, question: dict, solution: str, image: bool) -> 
         if item.source == "image":
             if not image:
                 raise ValueError("Missing student image")
-        elif not any(quote in line for line in text):
-            raise ValueError("No matching work")
+        else:
+            text_quotes.append(quote)
         if item.topic != tags[0]:
             if item.source == "text" and not any(quote in line for line in steps):
                 raise ValueError("The final answer alone cannot substantiate secondary skills")
-            if len(quote) < 2 or _choices(quote, True) or _number(quote) is not None:
+            if len(quote) < 2 or _result_only(quote):
                 raise ValueError("A secondary skill needs a concrete step")
         quotes.add(quote)
         evidence[item.topic] = item.score
+    # Claim each span only once. "a4=10" and its trailing "10" are one
+    # assertion unless the student also wrote "10" elsewhere in their work.
+    for quote in sorted(text_quotes, key=len, reverse=True):
+        if quote not in text:
+            raise ValueError("Each topic must have independent matching work")
+        text = text.replace(quote, "\n", 1)
     if not evidence or not review.steps:
         raise ValueError("No supported assessment")
     if review.verdict == "correct" and min(evidence.values()) < 0.5:
         raise ValueError("A failed step contradicts a correct verdict")
-    if review.verdict == "incorrect" and min(evidence.values()) == 1:
-        raise ValueError("An incorrect verdict cannot grant only full marks")
+    if review.verdict in {"incorrect", "partial"} and min(evidence.values()) == 1:
+        raise ValueError("A non-perfect verdict needs evidence of lost credit")
     return {
         "verdict": review.verdict,
         "feedback": review.feedback,
@@ -303,6 +332,8 @@ async def assess_solution(
     reason = "本地无法核对本次作答。"
     hint = "有参考答案的客观题请在最后单独写一行“答案：B”或“答案：2/3”。其他题可启用 AI 诊断。"
     if use_ai:
+        if not (question.get("text") or "").strip() and not question.get("image"):
+            return local or _pending("缺少题干和试题原图。", "请补充完整题目后再提交。")
         capabilities = model_capabilities()
         if not capabilities["configured"]:
             reason, hint = "未配置语言模型。", "请在设置中选择语言模型后重试。"

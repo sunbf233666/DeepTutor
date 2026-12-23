@@ -179,8 +179,13 @@ def attempts(db, topics: list[str], limit: int = 20) -> list[dict]:
     marks = ",".join("?" for _ in topics)
     rows = db.execute(
         f"""SELECT topic,title,solution,has_image,review,created
-        FROM attempts WHERE topic IN ({marks}) ORDER BY id DESC LIMIT ?""",
-        (*topics, limit),
+        FROM attempts AS a
+        WHERE a.topic IN ({marks}) OR EXISTS (
+            SELECT 1 FROM json_each(a.review, '$.changes') AS change
+            WHERE json_extract(change.value, '$.name') IN ({marks})
+        )
+        ORDER BY a.id DESC LIMIT ?""",
+        (*topics, *topics, limit),
     )
     return [
         {**dict(row), "review": json.loads(row["review"]), "has_image": bool(row["has_image"])}

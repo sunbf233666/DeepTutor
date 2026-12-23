@@ -11,6 +11,7 @@ from PIL import Image
 import pytest
 
 from deeptutor.services import llm
+from deeptutor.services.practice import tutor_runtime
 from deeptutor.services.practice.tutor_coach import (
     assess_solution,
     model_capabilities,
@@ -43,6 +44,8 @@ REVIEW = {
 
 @pytest.fixture(autouse=True)
 def model(monkeypatch):
+    # Keep the suite offline even when a launcher-specific model is configured.
+    monkeypatch.setattr(tutor_runtime, "_override", lambda: None)
     monkeypatch.setattr(
         llm, "get_llm_config", lambda: SimpleNamespace(model="fake", binding="openai")
     )
@@ -175,6 +178,104 @@ async def test_model_cannot_invent_evidence(model, changes):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("verdict", ["incorrect", "partial"])
+async def test_loss_of_credit_must_be_supported_by_a_nonperfect_step(model, verdict):
+    evidence = [{**item, "score": 1} for item in REVIEW["evidence"]]
+    model.return_value = json.dumps({**REVIEW, "verdict": verdict, "evidence": evidence})
+    result = await assess_solution(question={**QUESTION, "answer": ""}, solution=WORK, use_ai=True)
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+    result = await assess_solution(question=QUESTION, solution=WORK, use_ai=True)
+    assert result["source"] == "verified" and result["evidence"] == {"等差数列": 0}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("solution", "secondary"),
+    [
+        ("答案：B\n答案：C", "答案：C"),
+        ("最终答案Ｂ", "最终答案Ｂ"),
+        ("所以答案是 B", "答案是 B"),
+        ("答案：2/3\n答案：4/6", "答案：4/6"),
+    ],
+)
+async def test_final_labels_cannot_supply_a_second_skill(model, solution, secondary):
+    evidence = [
+        {**TOPIC, "quote": secondary[-1]},
+        {**TOPIC, "topic": "数列通项", "quote": secondary},
+    ]
+    model.return_value = json.dumps({**REVIEW, "verdict": "correct", "evidence": evidence})
+    result = await assess_solution(
+        question={**QUESTION, "answer": ""}, solution=solution, use_ai=True
+    )
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("secondary", ["答案：C", "故选 B", "最终答案为 2/3", "ＡＣ。"])
+async def test_transcribed_final_answers_are_not_image_steps(model, secondary):
+    evidence = [
+        {**TOPIC, "source": "image", "quote": "C"},
+        {**TOPIC, "topic": "数列通项", "source": "image", "quote": secondary},
+    ]
+    model.return_value = json.dumps({**REVIEW, "verdict": "correct", "evidence": evidence})
+    result = await assess_solution(question=QUESTION, solution="", image=_image("PNG"), use_ai=True)
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "feedback",
+    ["题干条件缺失，无法判断。", "条件不足，无法判断。", "解答图看不清。", "无法可靠判分。"],
+)
+async def test_model_admission_of_insufficient_information_is_not_evidence(model, feedback):
+    model.return_value = json.dumps(
+        {**REVIEW, "feedback": feedback, "verdict": "correct", "evidence": [TOPIC]}
+    )
+    result = await assess_solution(question={**QUESTION, "answer": ""}, solution=WORK, use_ai=True)
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+
+
+@pytest.mark.asyncio
+async def test_lack_of_question_content_prevents_guessing_but_not_exact_key_checks(model):
+    missing = {**QUESTION, "text": " ", "answer": "", "explanation": ""}
+    result = await assess_solution(question=missing, solution=WORK, use_ai=True)
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+    keyed = {**missing, "answer": "B"}
+    result = await assess_solution(question=keyed, solution="B", use_ai=True)
+    assert result["source"] == "verified" and result["evidence"] == {"等差数列": 1}
+    model.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_student_missing_a_condition_still_gets_feedback_and_supported_credit(model):
+    model.return_value = json.dumps(
+        {**REVIEW, "feedback": "你写出的条件不完整，未说明项数从 1 开始。"}
+    )
+    result = await assess_solution(question=QUESTION, solution=WORK, use_ai=True)
+    assert result["source"] == "model" and result["evidence"] == {"等差数列": 1, "数列通项": 0.25}
+
+
+@pytest.mark.asyncio
+async def test_two_fragments_of_a_single_result_are_not_independent_evidence(model):
+    evidence = [
+        {**TOPIC, "quote": "10"},
+        {**TOPIC, "topic": "数列通项", "quote": "a4=10"},
+    ]
+    model.return_value = json.dumps({**REVIEW, "verdict": "correct", "evidence": evidence})
+    result = await assess_solution(question=QUESTION, solution="a4=10", use_ai=True)
+    assert result["verdict"] == "ungraded" and not result["evidence"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("step", ["选项A代入后与第四项不符", "a4=1+3×3=10"])
+async def test_distinct_reasoning_on_one_line_is_allowed(model, step):
+    evidence = [TOPIC, {**TOPIC, "topic": "数列通项", "quote": step}]
+    model.return_value = json.dumps({**REVIEW, "verdict": "correct", "evidence": evidence})
+    result = await assess_solution(question=QUESTION, solution=f"d=3，{step}\n答案：B", use_ai=True)
+    assert result["source"] == "model" and result["evidence"] == {"等差数列": 1, "数列通项": 1}
+
+
+@pytest.mark.asyncio
 async def test_model_conflict_cannot_override_reviewed_key(model):
     model.return_value = json.dumps({**REVIEW, "verdict": "correct", "evidence": [TOPIC]})
     result = await assess_solution(question=QUESTION, solution=WORK, use_ai=True)
@@ -235,11 +336,12 @@ def _image(fmt):
 @pytest.mark.asyncio
 async def test_attaches_source_and_work_as_distinct_images(model):
     paper, student = _image("PNG"), _image("JPEG")
-    model.return_value = json.dumps({**REVIEW, "evidence": [{**TOPIC, "source": "image"}]})
+    evidence = [{**item, "source": "image"} for item in REVIEW["evidence"]]
+    model.return_value = json.dumps({**REVIEW, "evidence": evidence})
     result = await assess_solution(
-        question={**QUESTION, "image": paper}, image=student, solution="", use_ai=True
+        question={**QUESTION, "text": "", "image": paper}, image=student, solution="", use_ai=True
     )
-    assert result["source"] == "model"
+    assert result["source"] == "model" and result["evidence"] == {"等差数列": 1, "数列通项": 0.25}
     text, first, second = model.await_args.kwargs["messages"][1]["content"]
     assert json.loads(text["text"])["图片顺序"] == ["试题原图", "学生解答图"]
     assert first["image_url"]["url"] == paper
