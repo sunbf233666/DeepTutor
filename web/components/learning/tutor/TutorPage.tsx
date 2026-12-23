@@ -7,6 +7,7 @@ import {
   BookMarked,
   BookOpen,
   ChartNoAxesCombined,
+  LibraryBig,
   ChevronDown,
   FileUp,
   ListTree,
@@ -21,6 +22,7 @@ import { FeaturePage } from '@/components/layout/FeaturePage'
 import { PracticePanel } from './PracticePanel'
 import { GoalForm, StartCourse } from './StartCourse'
 import { Lesson, Review, TopicRail } from './StudyPanels'
+import { Collection } from './Collection'
 import { Conversation } from './Conversation'
 import { PaperLibrary, StudyModal, VaultTools } from './StudyTools'
 import { percent, syncWarning, type Course, type Snapshot, type Tool, type View } from './course'
@@ -40,6 +42,7 @@ const toolTitle: Record<Tool, string> = {
   profile: '调整学习目标',
   vault: 'Obsidian 学习库',
   papers: '我的试卷',
+  collection: '精选题库',
   map: '选择知识点',
 }
 
@@ -51,6 +54,15 @@ export function TutorPage() {
       start={params.get('topic') ?? ''}
       practice={params.get('practice') === '1'}
     />
+  )
+}
+
+function firstExercise({ questions }: Course) {
+  return (
+    questions.find(q => !q.tried && q.verified)?.id ??
+    questions.find(q => !q.tried)?.id ??
+    questions[0]?.id ??
+    null
   )
 }
 
@@ -83,12 +95,18 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
           api.getCourse(initial.current, signal),
           ensureLanguage('zh'),
         ])
-        if (!signal.aborted) setSnapshot(result)
+        if (!signal.aborted) {
+          setSnapshot(result)
+          if (result.profile) setQid(firstExercise(result as Course))
+        }
       } catch (reason) {
         if (signal.aborted) return
         if (initial.current) {
           const result = await api.getCourse('', signal)
-          if (!signal.aborted) setSnapshot(result)
+          if (!signal.aborted) {
+            setSnapshot(result)
+            if (result.profile) setQid(firstExercise(result as Course))
+          }
         }
         if (!signal.aborted) setError(messageOf(reason))
       }
@@ -161,7 +179,7 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
         throw new Error('题库已更新，当前知识点下没有这道题。')
       }
       setSnapshot(fresh)
-      selectQuestion(id ?? fresh.questions[0]?.id ?? null)
+      selectQuestion(id ?? firstExercise(fresh))
       switchView(next, name)
     })
   }
@@ -170,7 +188,7 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
     void run(async () => {
       const fresh = await api.createCourse(goal)
       setSnapshot(fresh)
-      selectQuestion(fresh.questions[0]?.id ?? null)
+      selectQuestion(firstExercise(fresh))
       switchView('learn', fresh.current.name)
     })
   }
@@ -261,6 +279,15 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
                 </button>
               </div>
               <div className={s.tools}>
+                <button
+                  type="button"
+                  className={s.secondary}
+                  disabled={busy}
+                  onClick={() => openTool('collection')}
+                >
+                  <LibraryBig size={15} />
+                  {'精选题库'}
+                </button>
                 <button
                   type="button"
                   className={s.secondary}
@@ -383,7 +410,7 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
             {tool && (
               <StudyModal
                 title={toolTitle[tool]}
-                wide={tool === 'papers'}
+                wide={tool === 'papers' || tool === 'collection'}
                 busy={busy}
                 onClose={() => openTool(null)}
               >
@@ -408,6 +435,14 @@ function TutorWorkspace({ start, practice }: { start: string; practice: boolean 
                       })
                     }
                     onDownload={() => void run(api.downloadVault)}
+                  />
+                )}
+                {tool === 'collection' && (
+                  <Collection
+                    items={course.collection}
+                    topics={course.topics}
+                    busy={busy}
+                    onPractice={(topic, id) => pick(topic, 'practice', id)}
                   />
                 )}
                 {tool === 'papers' && (

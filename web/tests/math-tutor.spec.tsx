@@ -86,6 +86,7 @@ function example(): Course {
         text: '',
       },
     ],
+    collection: [{ ...q, tags: [...q.tags], options: [...q.options] }],
     history: [],
     recommendation: null,
     attempts: [],
@@ -201,6 +202,17 @@ it('lets students edit notes and read external updates without overwriting anoth
   click('读取我的补充')
   await screen.findByText('已读取 1 个知识点的补充。')
   expect(api.syncVault).toHaveBeenCalledWith(true)
+})
+it('opens a selected practice question from the reviewed collection', async () => {
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('精选题库')
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).queryByText('小测')).not.toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: /算间隔 · 原创训练/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByText('模拟题干')).toBeVisible()
+  expect(api.getCourse).toHaveBeenLastCalledWith('等差数列')
 })
 it('searches a chapter and routes from a paper to the matching question', async () => {
   render(<TutorPage />)

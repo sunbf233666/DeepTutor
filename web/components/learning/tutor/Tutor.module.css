@@ -1,7 +1,7 @@
 .tutor {
   --ink: #173d36;
   --accent: #106957;
-  --muted: #5a706b;
+  --tutor-muted: #5a706b;
   --dim: #7e938d;
   --line: #dce5df;
   --tint: #eff6f1;
@@ -25,7 +25,7 @@
 :global(.theme-glass) .tutor {
   --ink: #e3f2e9;
   --accent: #84dfbf;
-  --muted: #acc5bc;
+  --tutor-muted: #acc5bc;
   --dim: #8aa39a;
   --line: #334d45;
   --tint: #213d34;
@@ -173,13 +173,13 @@
 .loading {
   width: 100%;
   height: 45vh;
-  color: var(--muted);
+  color: var(--tutor-muted);
 }
 .fine,
 .empty,
 .muted {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--tutor-muted);
 }
 .fine svg {
   display: inline-block;
@@ -257,7 +257,7 @@
 }
 .lead p {
   font-size: 15px;
-  color: var(--muted);
+  color: var(--tutor-muted);
   max-width: 25em;
   line-height: 1.9;
 }
@@ -269,7 +269,7 @@
   margin-top: 22px;
   line-height: 1.5;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--tutor-muted);
 }
 .stats strong {
   color: var(--accent);
@@ -321,7 +321,7 @@
   min-height: 28px;
   border-radius: 8px;
   padding: 4px 10px;
-  color: var(--muted);
+  color: var(--tutor-muted);
   white-space: nowrap;
 }
 .grades button[aria-pressed='true'],
@@ -367,7 +367,7 @@
 .composer input::placeholder,
 .search input::placeholder,
 .chatBox textarea::placeholder {
-  color: var(--muted);
+  color: var(--tutor-muted);
   opacity: 0.9;
 }
 .composer input {
@@ -413,7 +413,7 @@
   gap: 3px;
 }
 .examples small {
-  color: var(--muted);
+  color: var(--tutor-muted);
   font-size: 12px;
 }
 .examples strong {
@@ -431,7 +431,7 @@
 }
 .goalLink {
   text-align: left;
-  color: var(--muted);
+  color: var(--tutor-muted);
   line-height: 1.4;
   max-width: 50ch;
 }
@@ -495,7 +495,7 @@
   background: var(--accent);
 }
 .search {
-  color: var(--muted);
+  color: var(--tutor-muted);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -536,7 +536,7 @@
 }
 .chapter small,
 .node small {
-  color: var(--muted);
+  color: var(--tutor-muted);
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
 }
@@ -545,7 +545,7 @@
 }
 .node {
   padding: 9px 10px 9px 15px;
-  color: var(--muted);
+  color: var(--tutor-muted);
   font-size: 13px;
 }
 .node > span {
@@ -578,7 +578,7 @@
 }
 .breadcrumb {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--tutor-muted);
   text-align: left;
 }
 .breadcrumb svg:first-child {
@@ -598,7 +598,7 @@
 }
 .score span {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--tutor-muted);
 }
 .tabs {
   display: grid;
@@ -614,7 +614,7 @@
   justify-content: center;
   align-items: center;
   gap: 7px;
-  color: var(--muted);
+  color: var(--tutor-muted);
   font-weight: 530;
   font-size: 14px;
   border-radius: 9px;
@@ -716,7 +716,7 @@
 }
 .next span span {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--tutor-muted);
 }
 .metrics {
   display: grid;
@@ -726,7 +726,7 @@
 }
 .metrics span {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--tutor-muted);
 }
 .metrics strong {
   display: block;
@@ -768,7 +768,7 @@
   font-weight: 600;
 }
 .entry summary small {
-  color: var(--muted);
+  color: var(--tutor-muted);
   font-size: 12px;
 }
 .entry summary > small {

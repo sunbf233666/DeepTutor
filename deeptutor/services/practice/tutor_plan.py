@@ -79,22 +79,38 @@ def _order(q: dict, topic: str, tried: dict, *, challenge=False):
     )
 
 
+def _preview(q: dict, tried: dict) -> dict:
+    """Always redact keys, solutions, PDF OCR, hashes and local filesystem paths."""
+    item = {
+        k: q[k]
+        for k in ("id", "title", "tags", "options", "kind", "source", "paper", "number", "year")
+    }
+    item.update(
+        text=q["text"] if q["id"] < 0 else "",
+        tried=q["id"] in tried,
+        verified=bool(q["answer"]),
+        personal_key=bool(q.get("personal_key")),
+    )
+    return item
+
+
 def public_questions(questions: list[dict], topic: str, tried: dict) -> list[dict]:
     visible = [q for q in questions if topic in q["tags"]]
-    rows = []
-    for q in sorted(visible, key=lambda q: _order(q, topic, tried)):
-        item = {
-            k: q[k]
-            for k in ("id", "title", "tags", "options", "kind", "source", "paper", "number", "year")
-        }
-        item.update(
-            text=q["text"] if q["id"] < 0 else "",
-            tried=q["id"] in tried,
-            verified=bool(q["answer"]),
-            personal_key=bool(q.get("personal_key")),
-        )
-        rows.append(item)
-    return rows
+    # Moving an exercise after a submission would change its number in the picker.
+    return [_preview(q, tried) for q in sorted(visible, key=lambda q: _order(q, topic, {}))]
+
+
+def collection(questions: list[dict], topics: list[dict], tried: dict) -> list[dict]:
+    """Original exercises and reviewed exams for this grade, each question once."""
+    names = {t["name"] for t in topics}
+    return [
+        _preview(q, tried)
+        for q in questions
+        if q["source"] in {"drill", "curated"}
+        and q["answer"]
+        and not q.get("personal_key")
+        and names.intersection(q["tags"])
+    ]
 
 
 def recommend(

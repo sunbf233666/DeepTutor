@@ -54,6 +54,7 @@ export type Course = Base & {
   topics: Topic[]
   vault: Vault
   questions: TutorQuestion[]
+  collection: TutorQuestion[]
   history: TutorTurn[]
   recommendation: Recommendation | null
   attempts: Attempt[]
@@ -62,7 +63,7 @@ export type Course = Base & {
 
 export type Snapshot = Course | (Base & { profile: null })
 export type View = 'learn' | 'practice' | 'chat' | 'review'
-export type Tool = 'papers' | 'map' | 'vault' | 'profile'
+export type Tool = 'collection' | 'papers' | 'map' | 'vault' | 'profile'
 
 export function syncWarning(vault: Vault) {
   if (vault.error) return vault.error

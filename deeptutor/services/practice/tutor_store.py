@@ -120,6 +120,7 @@ def state(topic: str = "") -> dict:
             "bank": total,
             "vault": _status(profile),
             "questions": plan.public_questions(questions, name, tried),
+            "collection": plan.collection(questions, topics, tried),
             "recommendation": plan.recommend(topics, questions, tried, name),
             "history": record.messages(db, name),
             "attempts": record.attempts(db, [name]),

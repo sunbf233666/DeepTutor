@@ -111,6 +111,8 @@ def test_course_and_map(student):
     q = snapshot["questions"][0]
     assert q["id"] == -1 and "answer" not in q and "explanation" not in q
     assert len({n["name"] for n in snapshot["topics"]}) == 54
+    assert len(snapshot["collection"]) == 66
+    assert all(not set(q).intersection({"answer", "explanation"}) for q in snapshot["collection"])
     assert snapshot["vault"]["knowledge_base"] == "数学学习库"
     assert student.get("/course", params={"topic": "不存在"}).status_code == 422
     assert student.get("/course/textbook", params={"topic": "../test"}).status_code == 404
@@ -120,6 +122,21 @@ def test_course_and_map(student):
         page = archive.read("知识点/等差数列.md").decode()
         assert "dt_workspace=study-1" in page and "practice=1" in page and "other=1" in page
         assert not any(".sqlite" in name for name in archive.namelist())
+
+
+def test_public_collection_is_scoped_and_redacted():
+    base = bank.drills()[0] | {"source": "drill", "year": None, "number": 1, "paper": "原创练习"}
+    mixed = [
+        {**base, "id": 11, "source": "curated", "text": "raw paper OCR"},
+        {**base, "id": 12, "source": "paper", "personal_key": True},
+        {**base, "id": 13, "source": "paper", "answer": ""},
+        {**base, "id": 14, "source": "curated", "tags": ["交集"]},
+        base,
+    ]
+    visible = plan.collection(mixed, bank.curriculum(2), {-1: 1})
+    assert [q["id"] for q in visible] == [11, -1]
+    assert visible[0]["text"] == "" and visible[1]["tried"]
+    assert all("answer" not in q and "explanation" not in q for q in visible)
 
 
 def test_step_evidence_and_idempotency(student):
@@ -136,6 +153,8 @@ def test_step_evidence_and_idempotency(student):
     assert attempt(student, "B").json()["changes"] == [{"name": TOPIC, "before": 33, "after": 50}]
     state = student.get("/course").json()
     assert len(state["attempts"]) == 3 and state["current"]["attempts"] == 2
+    assert state["questions"][0]["id"] == -1 and state["questions"][0]["tried"]
+    assert state["collection"][0]["tried"]
     assert state["recent"][0]["solution"] == "B"
     assert next(t for t in state["topics"] if t["name"] == "数列通项")["mastery"] is None
     assert "掌握度 50%" in (registration.vault_root() / "知识点/等差数列.md").read_text("utf-8")
