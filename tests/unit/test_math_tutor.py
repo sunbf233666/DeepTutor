@@ -52,7 +52,7 @@ def student(tmp_path, monkeypatch):
                         "id": "private-profile",
                         "name": "https://example.invalid/v1",
                         "binding": "custom",
-                        "api_key": "example-only-test-secret",
+                        "api_key": "test-key-one",
                         "base_url": "https://example.invalid/v1",
                         "models": [
                             {
@@ -267,7 +267,7 @@ def test_only_selected_model_receives_a_confirmed_chat_or_diagnosis(student, mon
         "base_url",
         "example.invalid",
         "host",
-        "example-only-test-secret",
+        "test-key-one",
         "private-profile",
         "private-id",
     ):
