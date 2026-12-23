@@ -1,6 +1,6 @@
 # 练习：题库、错题与每日复习
 
-[Handbook](README.md) · [Related guide](workspaces.md)
+[Handbook](README.md) · [Related guide](workspaces.md) · [高中数学家教与 Obsidian 演示](math-tutor-demo.zh-CN.md)
 
 「学习空间 → 题库」（`/space/questions`）用于管理完整题库与错题，支持导入、搜索、筛选、标签和收藏。
 「个性化学习 → 练习」（`/learning/practice`）提供练习统计、每日错题复习，以及相同的题库、错题和导入功能。

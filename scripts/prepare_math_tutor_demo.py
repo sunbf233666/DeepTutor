@@ -1,4 +1,4 @@
-"""Prepare the original four-question rehearsal packet and Windows entry points.
+"""Prepare the rehearsal packet, standalone presenter card and Windows entry points.
 
 Run with the checkout's .venv. Existing files are never truncated or updated.
 """
@@ -20,6 +20,8 @@ from reportlab.pdfgen import canvas
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = "2026（高二数学随堂小测）.pdf"
 SOLUTION = "第一题示例解答.jpg"
+GUIDE = "比赛演示卡.html"
+GUIDE_TEMPLATE = ROOT / "scripts" / "resources" / "math_tutor_demo.zh-CN.html"
 
 
 def make_paper() -> bytes:
@@ -121,6 +123,7 @@ def prepare(root: Path, *, windows: bool) -> None:
     resources.mkdir(exist_ok=True, parents=True)
     _new(resources / PAPER, make_paper())
     _new(resources / SOLUTION, make_solution())
+    _new(root.parent / GUIDE, GUIDE_TEMPLATE.read_bytes())
     if windows:
         for title, args in (
             ("启动数学家教", "--codex-provider"),

@@ -37,11 +37,20 @@ def test_panel_accepts_the_generated_paper_and_picture(tmp_path):
         script = (root.parent / (title + ".cmd")).read_bytes()
         assert b"\r\n" in script
         assert f'call "%~dp0DeepTutor\\start_math_tutor.cmd" {args} %*' in script.decode("ascii")
+    card = root.parent / demo.GUIDE
+    content = card.read_text("utf-8")
+    assert content.count('type="button" data-copy') == 4
+    assert "http://127.0.0.1:3785/learning/tutor?dt_workspace=" in content
+    for resource in (demo.PAPER, demo.SOLUTION):
+        assert f'href="教材资源/家教演示样卷/{resource}"' in content
+    assert "<script src" not in content and "https://" not in content
+    card.write_bytes(b"local guide")
     paper = packet / demo.PAPER
     paper.write_bytes(b"local edits")
     stop = root.parent / "停止数学家教.cmd"
     stop.write_bytes(b"local script")
     demo.prepare(root, windows=True)
+    assert card.read_bytes() == b"local guide"
     assert paper.read_bytes() == b"local edits"
     assert stop.read_bytes() == b"local script"
 

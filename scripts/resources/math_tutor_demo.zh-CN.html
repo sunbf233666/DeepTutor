@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>三分钟演示 · DeepTutor 数学家教</title>
+<style>
+  * { box-sizing:border-box }
+  :root { --ink:#123e34; --muted:#48665e; --teal:#0a6854; --line:#d7e3da; --warm:#fbefda; --rust:#8c461c }
+  body { margin:0; color:var(--ink); background:#f4f5ed; font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
+  main { max-width:1060px; margin:auto; padding:32px 28px }
+  header, .brand, .row, .links, .quote { display:flex; align-items:center; gap:14px }
+  header,.row { justify-content:space-between }
+  header { flex-wrap:wrap; margin-bottom:24px }
+  .brand { font-size:20px; font-weight:730; letter-spacing:-.5px }
+  svg { color:var(--teal); flex:none }
+  .tag { border-left:1px solid #b3c3ba; padding-left:15px; font-size:14px; color:var(--muted); font-weight:500 }
+  a { color:var(--teal); text-underline-offset:4px }
+  button, .go { cursor:pointer; font:inherit; font-size:14px; font-weight:650; border-radius:10px; border:1px solid var(--line); background:white; color:var(--teal); padding:7px 14px; white-space:nowrap }
+  button:hover { background:#edf5ee }
+  :focus-visible { outline:3px solid #c27424; outline-offset:3px }
+  .go { background:var(--teal); color:#fff; border-color:var(--teal); text-decoration:none }
+  .go:hover { background:var(--ink) }
+  h1, h2, p { margin:0 }
+  .intro { background:var(--ink); border-radius:22px; padding:32px; display:grid; grid-template-columns:1.1fr 1fr; gap:28px; align-items:center; color:#fcf9ee }
+  .over { color:#fdc681; font-size:14px; font-weight:650; letter-spacing:1px }
+  h1 { font:700 clamp(26px,3.6vw,40px)/1.34 "STZhongsong","Microsoft YaHei",sans-serif; letter-spacing:-1px; margin:8px 0 }
+  .intro p { font-size:15px; color:#d6e6df }
+  .demo { padding:18px 22px; border-radius:16px; background:#1f5044 }
+  .demo .dots { display:flex; margin:8px 0 11px; padding-bottom:26px; font-size:15px; line-height:1 }
+  .dots span { flex:1; position:relative; display:flex; align-items:center; gap:3px }
+  .dots b { display:inline-flex; flex:none; width:32px; height:32px; border-radius:50%; background:#f6f3e8; color:var(--ink); justify-content:center; align-items:center }
+  .dots span:last-child { flex:none }
+  .dots span:last-child b { background:#ffc37c }
+  .dots span:not(:last-child)::after { content:""; flex:1; height:2px; background:#a4c4b3; margin-right:3px }
+  .dots span:not(:last-child)::before { content:"+3"; position:absolute; top:35px; left:calc(50% + 6px); font-size:13px; color:#d6e6df }
+  .demo strong { display:block; text-align:center; color:#ffcf92; font-size:18px }
+  aside { margin:18px 0 22px; padding:14px 18px; background:var(--warm); border-radius:12px; color:#6b3d1d; font-size:15px }
+  .cards { display:grid; gap:12px }
+  section { display:grid; grid-template-columns:95px minmax(0,1fr); padding:22px 26px; background:#fffefa; border:1px solid var(--line); border-radius:16px; break-inside:avoid }
+  time { font:700 15px/1.6 "Segoe UI",sans-serif; color:var(--teal); font-variant-numeric:tabular-nums }
+  h2 { font-size:19px; line-height:1.45; margin-bottom:6px }
+  p { color:var(--muted) }
+  strong { color:var(--ink) }
+  .quote { margin:12px 0 0; justify-content:space-between; padding:9px 12px 9px 16px; border-radius:10px; background:#edf4ee; font-size:15px; overflow-wrap:anywhere }
+  samp { font:inherit; color:var(--ink) }
+  .links { flex-wrap:wrap; margin-top:10px; font-size:15px }
+  .links strong { color:var(--rust) }
+  footer { font-size:14px; padding:20px 4px 0 }
+  footer p+p { margin-top:8px }
+  footer b { color:var(--ink) }
+  #status:not(:empty) { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--ink); color:white; border-radius:12px; padding:10px 16px; white-space:nowrap }
+  @media(max-width:760px) {
+    main { padding:18px 14px }
+    header { margin-bottom:15px }
+    .intro { grid-template-columns:1fr; gap:14px; padding:22px 16px }
+    .demo { padding:12px }
+    .dots b { width:27px; height:27px }
+    .dots span:not(:last-child)::before { left:calc(50% + 2px) }
+    section { display:block; padding:16px }
+    .quote { gap:8px; flex-wrap:wrap }
+    h2 { margin-top:4px }
+  }
+  @media print {
+    @page { size:A4; margin:12mm }
+    body { font-size:10pt; background:white }
+    main { padding:0 }
+    header, .intro, aside, section { margin:0 0 8px; padding:8px }
+    .intro, .demo, .intro p, .demo strong, .over, .dots span::before { background:white; color:var(--ink) !important }
+    h1 { font-size:18pt }
+    h2 { font-size:13pt }
+    .cards { gap:0 }
+    button,.go,#status { display:none }
+    section { grid-template-columns:54px auto }
+    .quote,footer,.links,.intro p,aside { font-size:10pt; padding:4px; margin-top:4px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" transform="rotate(-30 18 18)"><ellipse cx="18" cy="18" rx="17" ry="11"/><path d="M5 18 24 8 31 18Z"/></g><circle cx="28" cy="7" r="4" fill="#db8937"/></svg>DeepTutor <span class="tag">高中数学 · 演示卡</span></div>
+    <div class="row"><button type="button" id="print">打印</button><a class="go" href="http://127.0.0.1:3785/learning/tutor?dt_workspace=" target="_blank" rel="noopener">打开日常学习 ↗</a></div>
+  </header>
+  <div class="intro">
+    <div>
+      <div class="over">3 分钟 · 一道错题的去向</div>
+      <h1>第 6 项，为什么只加 5 次？</h1>
+      <p>从学生写错的一步开始，演示家教如何安排下一题，并把学生自己的发现留在 Obsidian。</p>
+    </div>
+    <div class="demo">
+      <div class="dots" aria-label="从 5 出发，每次加 3，经过 5 个间隔到达 20"><span><b>5</b></span><span><b>8</b></span><span><b>11</b></span><span><b>14</b></span><span><b>17</b></span><span><b>20</b></span></div>
+      <strong>6 个数，5 个间隔</strong>
+    </div>
+  </div>
+  <aside><b>上场前</b>　先双击「停止数学家教.cmd」，再双击「比赛彩排.cmd」。保留启动窗口，使用自动打开、带「彩排模式」的网页。每次彩排都会创建独立学习库，右上角的固定链接仅用于日常学习。</aside>
+  <div class="cards">
+    <section>
+      <time>0:00</time>
+      <div>
+        <h2>用一句话生成学习地图</h2>
+        <p>点击「生成学习地图」。打开等差数列，拖动「学一学」中的项数，从第 1 项的 0 个间隔拖到第 6 项的 5 个间隔。</p>
+        <div class="quote"><samp>我是高二学生，想学等差数列</samp><button type="button" data-copy>复制目标</button></div>
+      </div>
+    </section>
+    <section>
+      <time>0:35</time>
+      <div>
+        <h2>故意多加一次，让家教找出错因</h2>
+        <p>在「练一练 → 原创练习」打开「第六项有几个间隔」。选 <strong>C（23）</strong>，把下面的内容贴进「解题步骤」。选择「AI 诊断」并发送，查看批改、掌握度变化和下一题。订正时选 <strong>B（20）</strong>。</p>
+        <div class="quote"><samp>首项 a1=5，公差 d=3。从第 1 项到第 6 项有 6 个间隔，所以 a6=5+6×3=23。</samp><button type="button" data-copy>复制错解</button></div>
+      </div>
+    </section>
+    <section>
+      <time>1:25</time>
+      <div>
+        <h2>追问一步，把发现带到 Obsidian</h2>
+        <p>去「问家教」追问，随后发送自己的结论。在「Obsidian」复制路径，首次在仓库管理器选「打开本地仓库」。查看「知识点 → 等差数列」页末的「我的补充」。修改后在网页点「读取我的补充」。</p>
+        <div class="quote"><samp>我刚才哪一步错了？为什么要减一？</samp><button type="button" data-copy>复制追问</button></div>
+        <div class="quote"><samp>我发现等差数列从第 1 项到第 n 项只需要加 n−1 次公差。</samp><button type="button" data-copy>复制结论</button></div>
+      </div>
+    </section>
+    <section>
+      <time>2:10</time>
+      <div>
+        <h2>从精选题库切换到自己的试卷</h2>
+        <p>展示「精选题库」，再到「我的试卷 → 添加试卷」。在「教材资源 → 家教演示样卷」选择 PDF。核对 4 道题的主考点和关联知识点，填答案后确认入库。点第 1 题「练这道题」，开启 AI 诊断并上传示例图。</p>
+        <div class="links"><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/2026（高二数学随堂小测）.pdf">查看样卷 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题示例解答.jpg">查看解答图 ↗</a><strong>样卷答案依次为 C、B、48，第 4 题留空</strong></div>
+      </div>
+    </section>
+  </div>
+  <footer>
+    <p><b>断网备用</b>　保留本地核对，选 C 提交后看参考解析，再点「练推荐题」。可照常归档结论和导入试卷。跳过图片诊断。若启动时缺少模型配置，在源码目录运行 <code>.\start_math_tutor.cmd --demo</code>。</p>
+    <p><b>数据与费用</b>　启用 AI 会把本次答疑或批改所需内容交给页面所示服务商，可能计费。请用演示素材，核对模型结论。结束后双击「停止数学家教.cmd」，再用「启动数学家教.cmd」回到日常学习。</p>
+  </footer>
+  <div id="status" role="status" aria-live="polite"></div>
+</main>
+<script>
+  const feedback = document.getElementById('status')
+  let clear
+  function announce(text) {
+    feedback.textContent = text
+    clearTimeout(clear)
+    clear = setTimeout(() => { feedback.textContent = '' }, 2400)
+  }
+  document.getElementById('print').addEventListener('click', () => window.print())
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const sample = button.previousElementSibling
+      try {
+        await navigator.clipboard.writeText(sample.textContent)
+        announce('已复制，可以粘贴到数学家教')
+      } catch {
+        const selection = window.getSelection()
+        const range = document.createRange()
+        range.selectNodeContents(sample)
+        selection.removeAllRanges()
+        selection.addRange(range)
+        announce('文字已选中，请按 Ctrl+C 复制')
+      }
+    })
+  }
+</script>
+</body>
+</html>
