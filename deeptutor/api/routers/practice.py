@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import json
 import time
 from typing import Literal
 import zipfile
@@ -13,6 +14,7 @@ from defusedxml.ElementTree import ParseError
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
+from deeptutor.services.practice import exam_bank
 from deeptutor.services.practice.answers import check_answer
 from deeptutor.services.practice.importing import MAX_BYTES, preview
 from deeptutor.services.practice.scheduler import Rating, day_bounds
@@ -284,5 +286,63 @@ async def import_commit(payload: CommitRequest):
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/math-papers")
+def math_papers():
+    return exam_bank.catalog(exam_bank.bank_path())
+
+
+@router.get("/math-papers/{paper_id}/questions")
+def math_paper_questions(paper_id: int):
+    return exam_bank.paper_questions(exam_bank.bank_path(), paper_id)
+
+
+@router.get("/math-papers/images/{question_id}")
+def math_question_image(question_id: int):
+    image = exam_bank.question_image(exam_bank.bank_path(), question_id)
+    if not image:
+        raise HTTPException(404, "Question image not found")
+    return Response(image, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+async def _read_paper(file: UploadFile) -> bytes:
+    try:
+        data = await file.read(exam_bank.MAX_PDF_BYTES + 1)
+        if len(data) > exam_bank.MAX_PDF_BYTES:
+            raise HTTPException(413, "PDF 文件不能超过 20 MB。")
+        return data
+    finally:
+        await file.close()
+
+
+@router.post("/math-papers/preview")
+async def preview_math_paper(file: UploadFile = File(...)):
+    data = await _read_paper(file)
+    try:
+        return await asyncio.to_thread(exam_bank.preview_paper, exam_bank.bank_path(), data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/math-papers")
+async def import_math_paper(
+    file: UploadFile = File(...),
+    year: int = Form(..., ge=1900, le=2100),
+    name: str = Form(..., max_length=100),
+    tags: str = Form(..., max_length=100000),
+):
+    data = await _read_paper(file)
+    try:
+        labels = json.loads(tags)
+        if not isinstance(labels, list) or not all(
+            isinstance(row, list) and all(isinstance(item, str) for item in row) for row in labels
+        ):
+            raise ValueError("知识点格式错误。")
+        return await asyncio.to_thread(
+            exam_bank.save_paper, exam_bank.bank_path(), data, year, name, labels
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

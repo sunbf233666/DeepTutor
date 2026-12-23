@@ -1,5 +1,5 @@
 {
-  "fingerprint": "5f8ffa73cb14c866ac544ef1df52ad689de2f006ec443b293ac6d78d6e1cb5f9",
+  "fingerprint": "9fea11309c2def1b538256700fd351573ee134919bc21b97fb24d0ebdd82bdd6",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -3528,6 +3528,46 @@
       {
         "path": "/import/commit",
         "name": "import_commit",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/math-papers",
+        "name": "math_papers",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/math-papers/{paper_id}/questions",
+        "name": "math_paper_questions",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/math-papers/images/{question_id}",
+        "name": "math_question_image",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/math-papers/preview",
+        "name": "preview_math_paper",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/math-papers",
+        "name": "import_math_paper",
         "kind": "http",
         "methods": [
           "POST"
