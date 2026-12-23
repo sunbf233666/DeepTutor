@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { mathImageUrl } from '@/lib/practice-api'
 import type { Assessment, PracticePanelProps, TutorQuestion } from './types'
+import { useTutorDrafts, type TutorDrafts } from './useTutorDrafts'
 import styles from './PracticePanel.module.css'
 
 const sourceLabels = { drill: '原创练习', curated: '精选真题', paper: '我的试卷' } as const
@@ -60,7 +61,19 @@ const labels = {
 const maxLength = 6000
 const maxBytes = 8 * 1024 * 1024
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
-type Photo = { file: File; url: string; service: string }
+type Photo = { file: File; service: string }
+type PracticeDraft = { choice: string; steps: string; photo: Photo | null }
+
+function PhotoPreview({ file }: { file: File }) {
+  const preview = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const url = URL.createObjectURL(file)
+    if (preview.current) preview.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img ref={preview} alt={labels.photo} />
+}
 
 function questionName(question: TutorQuestion) {
   if (question.id < 0) return question.title
@@ -69,10 +82,13 @@ function questionName(question: TutorQuestion) {
     .join(' · ')
 }
 
-export function PracticePanel(props: PracticePanelProps) {
+export function PracticePanel(props: PracticePanelProps & { visible?: boolean }) {
   const { topic, activeId, questions, onSelect, onUploadPaper, submitting } = props
+  const drafts = useTutorDrafts<PracticeDraft>()
   const question = questions.find(q => q.id === activeId) ?? questions[0]
   const id = question?.id
+  const scope = JSON.stringify([topic, id])
+  const { configured, host, name, vision } = props.model
   useEffect(() => {
     if (id != null && id !== activeId && !submitting) onSelect(id)
   }, [id, activeId, onSelect, submitting])
@@ -160,7 +176,13 @@ export function PracticePanel(props: PracticePanelProps) {
               </>
             )}
           </div>
-          <Attempt key={topic + '/' + id} {...props} question={question} />
+          <Attempt
+            key={JSON.stringify([scope, configured, host, name, vision])}
+            {...props}
+            question={question}
+            drafts={drafts}
+            scope={scope}
+          />
         </>
       )}
     </section>
@@ -207,7 +229,12 @@ function Prompt({ question }: { question: TutorQuestion }) {
   )
 }
 
-type AttemptProps = PracticePanelProps & { question: TutorQuestion }
+type AttemptProps = PracticePanelProps & {
+  question: TutorQuestion
+  drafts: TutorDrafts<PracticeDraft>
+  scope: string
+  visible?: boolean
+}
 
 function Attempt({
   question,
@@ -218,11 +245,18 @@ function Attempt({
   assessment,
   onFollow,
   onDiscuss,
+  drafts,
+  scope,
+  visible = true,
 }: AttemptProps) {
   const fieldId = useId()
-  const [choice, setChoice] = useState('')
-  const [steps, setSteps] = useState('')
-  const [photo, setPhoto] = useState<Photo | null>(null)
+  const service = model.name + ' · ' + model.host
+  const [choice, setChoice] = useState(() => drafts.read(scope)?.choice ?? '')
+  const [steps, setSteps] = useState(() => drafts.read(scope)?.steps ?? '')
+  const [photo, setPhoto] = useState(() => {
+    const saved = drafts.read(scope)?.photo
+    return model.configured && model.vision && saved?.service === service ? saved : null
+  })
   const [consent, setConsent] = useState('')
   const [error, setError] = useState('')
   const [waiting, setWaiting] = useState(false)
@@ -236,7 +270,6 @@ function Attempt({
   const needsVision = question.id > 0
   const canUseAI =
     model.configured && !!model.host && !!model.name && (!needsVision || model.vision)
-  const service = model.name + ' · ' + model.host
   const useAI = canUseAI && consent === service
   const allowPhoto = useAI && model.vision
   const image = allowPhoto && photo?.service === service ? photo.file : null
@@ -248,7 +281,7 @@ function Attempt({
     !!final &&
     /(?:^|\n)\s*(?:(?:最终)?答案\s*[:：为是=]|(?:故|因此|所以|我)?选(?:择)?\s*[A-D])/i.test(clean)
   const tooLong = solution.length > maxLength
-  const blocked = busy || conflicting || tooLong || (!solution && !image)
+  const blocked = !visible || busy || conflicting || tooLong || (!solution && !image)
   const uploadHint =
     !model.configured || !model.host || !model.name
       ? '请先配置支持图片的模型。'
@@ -257,9 +290,10 @@ function Attempt({
         : '选择 AI 诊断后可上传解答图。'
 
   useEffect(() => {
-    if (!photo) return
-    return () => URL.revokeObjectURL(photo.url)
-  }, [photo])
+    // Acknowledged answers belong to review history, not a new attempt.
+    // Keep only unfinished work. Blob URLs and consent never enter the cache.
+    drafts.save(scope, !result && (choice || steps || photo) ? { choice, steps, photo } : null)
+  }, [drafts, scope, choice, steps, photo, result])
 
   function attach(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -271,7 +305,7 @@ function Attempt({
       return
     }
     setError('')
-    setPhoto({ file, url: URL.createObjectURL(file), service })
+    setPhoto({ file, service })
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -306,7 +340,7 @@ function Attempt({
         <Review
           result={result}
           solution={solution}
-          photo={image ? photo : null}
+          photo={visible && image ? photo : null}
           onFollow={onFollow}
           onDiscuss={onDiscuss}
           retry={retry}
@@ -458,10 +492,14 @@ function Attempt({
               </>
             )}
           </p>
-          {image && photo && (
+          {photo && !image && (
+            <p className={styles.privacy}>
+              {'这道题有未提交的照片。选择 AI 诊断可预览，选择本地核对可移除。'}
+            </p>
+          )}
+          {visible && image && photo && (
             <div className={styles.thumbnail}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.url} alt={labels.photo} />
+              <PhotoPreview file={photo.file} />
               <span>{photo.file.name}</span>
               <button
                 type="button"
@@ -579,10 +617,7 @@ function Review({
         <details className={styles.submission}>
           <summary>{'查看我的作答'}</summary>
           {solution && <p>{solution}</p>}
-          {photo && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={photo.url} alt={labels.photo} />
-          )}
+          {photo && <PhotoPreview file={photo.file} />}
         </details>
       )}
       <p className={styles.feedback}>{result.feedback}</p>

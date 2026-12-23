@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { TutorPage } from '@/components/learning/tutor/TutorPage'
 import type { Course, Snapshot } from '@/components/learning/tutor/course'
@@ -332,4 +332,173 @@ it('starts a correction in the active workspace from the review screen', async (
   await waitFor(() => expect(new URLSearchParams(location.search).get('question')).toBe('9'))
   expect(new URLSearchParams(location.search).get('dt_workspace')).toBe('class')
   expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
+})
+
+it('retries an unacknowledged grade after chatting and switching questions without double-counting', async () => {
+  const review = {
+    question_id: -1,
+    source: 'verified' as const,
+    verdict: 'correct' as const,
+    feedback: '正确作答',
+    steps: [],
+    changes: [],
+    next_hint: '',
+    recommendation: null,
+  }
+  vi.mocked(api.submitAttempt)
+    .mockRejectedValueOnce(new Error('批改响应超时'))
+    .mockResolvedValue(review)
+  vi.mocked(api.tutorChat).mockResolvedValue({
+    topic: first.name,
+    source: 'local',
+    addition: '',
+    reply: '从首项数起',
+  })
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('练一练')
+  fireEvent.click(screen.getByRole('radio', { name: /B\s*选项乙/ }))
+  click('提交作答')
+  await waitFor(() => expect(btn('提交作答')).toBeEnabled())
+  const request = vi.mocked(api.submitAttempt).mock.calls[0][3]
+  click('问家教')
+  const input = screen.getByLabelText('给数学家教发消息')
+  fireEvent.change(input, { target: { value: '间隔怎么算？' } })
+  click('发送')
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(vi.mocked(api.tutorChat).mock.calls[0][3]).not.toBe(request)
+  click('练一练')
+  fireEvent.click(screen.getByRole('button', { name: /我的试卷\s*1/ }))
+  fireEvent.click(screen.getByRole('button', { name: /原创练习\s*1/ }))
+  expect(screen.getByRole('radio', { name: /B\s*选项乙/ })).toBeChecked()
+  click('提交作答')
+  await screen.findByText('正确作答')
+  expect(vi.mocked(api.submitAttempt).mock.calls[1][3]).toBe(request)
+  click('重新作答')
+  fireEvent.click(screen.getByRole('radio', { name: /B\s*选项乙/ }))
+  click('提交作答')
+  await screen.findByText('正确作答')
+  expect(vi.mocked(api.submitAttempt).mock.calls[2][3]).not.toBe(request)
+})
+
+it('restores topic drafts and their edit baseline without carrying model consent across topics', async () => {
+  let latest = '原有笔记'
+  vi.mocked(api.getCourse).mockImplementation(async name => {
+    const fresh = example()
+    const topic = name === second.name ? second : first
+    return {
+      ...fresh,
+      current: { ...fresh.current, ...topic, note: topic === first ? latest : '' },
+    }
+  })
+  vi.mocked(api.noteUpdate).mockRejectedValueOnce(new Error('请先合并'))
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('问家教')
+  fireEvent.click(screen.getByLabelText('AI 答疑'))
+  fireEvent.change(screen.getByLabelText('给数学家教发消息'), { target: { value: '我的公差疑问' } })
+  click('编辑笔记')
+  fireEvent.change(screen.getByLabelText('我的补充'), { target: { value: '我的公差草稿' } })
+  async function pick(name: string) {
+    fireEvent.click(within(screen.getByRole('navigation', { name: '学习地图' })).getByText(name))
+    await screen.findByRole('heading', { name })
+    click('问家教')
+  }
+  await pick(second.name)
+  expect(screen.getByLabelText('给数学家教发消息')).toHaveValue('')
+  expect(screen.queryByLabelText('我的补充')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('AI 答疑')).not.toBeChecked()
+  fireEvent.change(screen.getByLabelText('给数学家教发消息'), {
+    target: { value: '公比可以为负吗' },
+  })
+  latest = 'Obsidian 来的新笔记'
+  await pick(first.name)
+  expect(screen.getByLabelText('给数学家教发消息')).toHaveValue('我的公差疑问')
+  expect(screen.getByLabelText('我的补充')).toHaveValue('我的公差草稿')
+  expect(screen.getByLabelText('AI 答疑')).not.toBeChecked()
+  expect(api.tutorChat).not.toHaveBeenCalled()
+  click('保存笔记')
+  await screen.findByText('请先合并')
+  expect(api.noteUpdate).toHaveBeenCalledWith(first.name, '我的公差草稿', '原有笔记')
+  expect(screen.getByLabelText('我的补充')).toHaveValue('我的公差草稿')
+  await pick(second.name)
+  expect(screen.getByLabelText('给数学家教发消息')).toHaveValue('公比可以为负吗')
+})
+
+it('locks both the note and cancel controls until save completes', async () => {
+  let finish!: () => void
+  vi.mocked(api.noteUpdate).mockImplementation(
+    () =>
+      new Promise<void>(resolve => {
+        finish = resolve
+      })
+  )
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('问家教')
+  click('编辑笔记')
+  const editor = screen.getByLabelText('我的补充')
+  fireEvent.change(editor, { target: { value: '保留这一步' } })
+  click('保存笔记')
+  expect(editor).toBeDisabled()
+  expect(btn('取消')).toBeDisabled()
+  expect(btn('保存笔记')).toBeDisabled()
+  await act(async () => {
+    finish()
+  })
+  expect(screen.queryByLabelText('我的补充')).not.toBeInTheDocument()
+})
+
+it('keeps the assessment id until the saved grade has been refreshed successfully', async () => {
+  vi.mocked(api.submitAttempt).mockResolvedValue({
+    question_id: -1,
+    source: 'verified',
+    verdict: 'incorrect',
+    feedback: '需要再核对一次',
+    steps: [],
+    changes: [],
+    next_hint: '',
+    recommendation: null,
+  })
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('练一练')
+  vi.mocked(api.getCourse).mockRejectedValueOnce(new Error('刷新失败'))
+  const submitSame = () => {
+    fireEvent.click(screen.getByRole('radio', { name: /A\s*选项甲/ }))
+    click('提交作答')
+  }
+  submitSame()
+  await screen.findByText('刷新失败')
+  const request = vi.mocked(api.submitAttempt).mock.calls[0][3]
+  click('重新作答')
+  submitSame()
+  await screen.findByText('需要再核对一次')
+  expect(vi.mocked(api.submitAttempt).mock.calls[1][3]).toBe(request)
+  click('重新作答')
+  submitSame()
+  await screen.findByText('需要再核对一次')
+  expect(vi.mocked(api.submitAttempt).mock.calls[2][3]).not.toBe(request)
+})
+
+it('discards practice, conversation and note drafts when leaving this workspace', async () => {
+  const { rerender } = render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('练一练')
+  fireEvent.change(screen.getByLabelText('解题步骤'), { target: { value: '我的解法' } })
+  click('问家教')
+  fireEvent.change(screen.getByLabelText('给数学家教发消息'), { target: { value: '我的想法' } })
+  click('编辑笔记')
+  fireEvent.change(screen.getByLabelText('我的补充'), { target: { value: '我的笔记' } })
+  window.history.replaceState(null, '', '/learning/tutor?dt_workspace=other')
+  rerender(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('练一练')
+  expect(screen.getByLabelText('解题步骤')).toHaveValue('')
+  click('问家教')
+  expect(screen.getByLabelText('给数学家教发消息')).toHaveValue('')
+  expect(screen.queryByLabelText('我的补充')).not.toBeInTheDocument()
+  expect(api.submitAttempt).not.toHaveBeenCalled()
+  expect(api.tutorChat).not.toHaveBeenCalled()
+  expect(api.noteUpdate).not.toHaveBeenCalled()
 })

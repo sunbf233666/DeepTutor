@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import type { Course } from './course'
 import { syncWarning } from './course'
+import { useTutorDrafts, type TutorDrafts } from './useTutorDrafts'
 import s from './Tutor.module.css'
 
 const labels = { history: '家教对话记录', message: '给数学家教发消息', note: '我的补充' }
@@ -30,13 +31,37 @@ type Props = {
   discuss?: Ref<() => void>
 }
 
-export function Conversation({ state, busy, onSend, onSave, onPick, onVault, discuss }: Props) {
+type NoteEdit = { draft: string; original: string }
+type ChatDraft = { message: string; edit: NoteEdit | null }
+
+export function Conversation(props: Props) {
+  const drafts = useTutorDrafts<ChatDraft>()
+  const { current, model } = props.state
+  // Remount the editor (and clear AI consent) on topic/provider changes.
+  const key = JSON.stringify([current.name, model.configured, model.name, model.host])
+  return <ConversationEditor key={key} {...props} drafts={drafts} />
+}
+
+function ConversationEditor({
+  state,
+  busy,
+  onSend,
+  onSave,
+  onPick,
+  onVault,
+  discuss,
+  drafts,
+}: Props & { drafts: TutorDrafts<ChatDraft> }) {
   const { current, model, history, vault } = state
   const last = state.attempts[0]
   const missed = ['partial', 'incorrect'].includes(last?.review.verdict)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(() => drafts.read(current.name)?.message ?? '')
   const [ai, setAi] = useState(false)
-  const [edit, setEdit] = useState<{ draft: string; original: string } | null>(null)
+  const [edit, setEdit] = useState(() => drafts.read(current.name)?.edit ?? null)
+  useEffect(() => {
+    // Preserve the original note for the server's concurrent-edit check.
+    drafts.save(current.name, message || edit ? { message, edit } : null)
+  }, [drafts, current.name, message, edit])
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const samples = ['这个知识点最容易错在哪？', '给我举一个例子', '记住刚才的结论']
@@ -227,6 +252,7 @@ export function Conversation({ state, busy, onSend, onSave, onPick, onVault, dis
               className={s.noteBox}
               rows={6}
               value={edit.draft}
+              disabled={busy}
               maxLength={4000}
               aria-label={labels.note}
               onChange={event => setEdit({ ...edit, draft: event.currentTarget.value })}
@@ -243,7 +269,12 @@ export function Conversation({ state, busy, onSend, onSave, onPick, onVault, dis
                 <Check size={15} />
                 {'保存笔记'}
               </button>
-              <button type="button" className={s.textButton} onClick={() => setEdit(null)}>
+              <button
+                type="button"
+                className={s.textButton}
+                disabled={busy}
+                onClick={() => setEdit(null)}
+              >
                 {'取消'}
               </button>
             </div>

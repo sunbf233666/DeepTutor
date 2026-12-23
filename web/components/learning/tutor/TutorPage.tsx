@@ -104,7 +104,11 @@ function TutorWorkspace({
   const lock = useRef(false)
   const initial = useRef(start)
   const requested = useRef(practice ? question : null)
-  const pending = useRef<{ key: string; file?: File | null; id: string } | null>(null)
+  // An uncertain response may already have been committed. Navigating or
+  // sending a chat message must not turn a retry into a second assessment.
+  const attempts = useRef(new Map<string, { key: string; id: string }>())
+  const chats = useRef(new Map<string, { key: string; id: string }>())
+  const photos = useRef(new WeakMap<File, string>())
   const course = snapshot?.profile ? (snapshot as Course) : null
 
   useEffect(() => {
@@ -156,11 +160,16 @@ function TutorWorkspace({
     return () => controller.abort()
   }, [])
 
-  function requestId(key: string, file?: File | null) {
-    if (!pending.current || pending.current.key !== key || pending.current.file !== file) {
-      pending.current = { key, file, id: crypto.randomUUID() }
-    }
-    return pending.current.id
+  function requestId(
+    pending: Map<string, { key: string; id: string }>,
+    scope: string,
+    key: string
+  ) {
+    const previous = pending.get(scope)
+    if (previous?.key === key) return previous.id
+    const id = crypto.randomUUID()
+    pending.set(scope, { key, id })
+    return id
   }
 
   async function run(action: () => Promise<void>, propagate = false) {
@@ -196,7 +205,6 @@ function TutorWorkspace({
   }
 
   function selectQuestion(id: number | null) {
-    pending.current = null
     setQid(id)
     setAssessment(null)
   }
@@ -238,27 +246,32 @@ function TutorWorkspace({
     const id = qid ?? course.questions[0]?.id
     if (!id) return
     const topic = course.current.name
-    const request = requestId(
-      JSON.stringify([topic, id, answer.solution, answer.use_ai]),
-      answer.image
-    )
     await run(async () => {
+      const scope = JSON.stringify([topic, id])
+      const image = answer.image
+      if (image && !photos.current.has(image)) photos.current.set(image, crypto.randomUUID())
+      const key = JSON.stringify([
+        answer.solution,
+        answer.use_ai,
+        image && photos.current.get(image),
+      ])
+      const request = requestId(attempts.current, scope, key)
       const result = await api.submitAttempt(topic, id, answer, request)
       setQid(id)
       setAssessment(result)
-      pending.current = null
       await refresh()
+      attempts.current.delete(scope)
     }, true)
   }
 
   async function send(message: string, ai: boolean) {
     if (!course) return false
     const topic = course.current.name
-    const request = requestId(JSON.stringify([topic, message, ai]))
     return run(async () => {
+      const request = requestId(chats.current, topic, JSON.stringify([message, ai]))
       await api.tutorChat(topic, message, ai, request)
       await refresh()
-      pending.current = null
+      chats.current.delete(topic)
     })
   }
 
@@ -405,6 +418,7 @@ function TutorWorkspace({
                 </div>
                 <div hidden={view !== 'practice'}>
                   <PracticePanel
+                    visible={view === 'practice'}
                     topic={current.name}
                     questions={course.questions}
                     activeId={qid}
@@ -431,7 +445,6 @@ function TutorWorkspace({
                 </div>
                 <div hidden={view !== 'chat'}>
                   <Conversation
-                    key={current.name + course.model.name + course.model.host}
                     state={course}
                     busy={busy}
                     discuss={discuss}

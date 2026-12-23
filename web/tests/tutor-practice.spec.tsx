@@ -67,7 +67,8 @@ const result: Assessment = {
   ],
   recommendation: { id: -2, topic: '等差数列', title: '反推公差', reason: '再练相邻项的关系。' },
 }
-function setup(overrides: Partial<PracticePanelProps> = {}) {
+type PanelProps = PracticePanelProps & { visible?: boolean }
+function setup(overrides: Partial<PanelProps> = {}) {
   const props: PracticePanelProps = {
     questions: [question, fill, exam, own],
     topic: '等差数列',
@@ -84,7 +85,7 @@ function setup(overrides: Partial<PracticePanelProps> = {}) {
   const view = render(<PracticePanel {...props} />)
   return {
     props,
-    update: (delta: Partial<PracticePanelProps>) => {
+    update: (delta: Partial<PanelProps>) => {
       Object.assign(props, delta)
       view.rerender(<PracticePanel {...props} />)
     },
@@ -370,4 +371,83 @@ it('lets students complete ungraded work without inventing mastery changes', () 
   fireEvent.click(button('补充作答'))
   update({ assessment: null })
   expect(steps()).toHaveValue('先找相邻两项之差')
+})
+
+it('keeps only unfinished answers in memory, separately for each question and skill', () => {
+  const { update } = setup()
+  fireEvent.click(screen.getByRole('radio', { name: /B\s*5/ }))
+  change(steps(), '从第一项开始数')
+  update({ activeId: fill.id })
+  expect(steps()).toHaveValue('')
+  change(screen.getByRole('textbox', { name: '最终答案' }), '2/3')
+  change(steps(), '两项作差')
+  update({ activeId: question.id, topic: '数列通项' })
+  expect(steps()).toHaveValue('')
+  expect(screen.getByRole('radio', { name: /B\s*5/ })).not.toBeChecked()
+  change(steps(), '写递推关系')
+  update({ topic: '等差数列' })
+  expect(steps()).toHaveValue('从第一项开始数')
+  expect(screen.getByRole('radio', { name: /B\s*5/ })).toBeChecked()
+  update({ assessment: result })
+  update({ activeId: fill.id, assessment: null })
+  expect(screen.getByRole('textbox', { name: '最终答案' })).toHaveValue('2/3')
+  expect(steps()).toHaveValue('两项作差')
+  update({ activeId: question.id })
+  expect(steps()).toHaveValue('')
+  expect(button('提交作答')).toBeDisabled()
+  update({ topic: '数列通项' })
+  expect(steps()).toHaveValue('写递推关系')
+})
+
+it('releases photo previews on leaving and requires fresh consent on returning to a draft', async () => {
+  const { props, update, unmount } = setup()
+  fireEvent.click(button('AI 诊断'))
+  choose(photo)
+  update({ activeId: fill.id })
+  expect(revoke).toHaveBeenCalledOnce()
+  fireEvent.click(button('AI 诊断'))
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+  update({ activeId: question.id })
+  expect(button('本地核对')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(/未提交的照片/)).toBeVisible()
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+  expect(button('提交作答')).toBeDisabled()
+  expect(props.onSubmit).not.toHaveBeenCalled()
+  fireEvent.click(button('AI 诊断'))
+  expect(screen.getByAltText('解答图预览')).toHaveAttribute('src', 'blob:preview')
+  await submit('发送并诊断')
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
+  unmount()
+  expect(revoke).toHaveBeenCalledTimes(2)
+})
+
+it('does not attach a restored photo on local submission or revive it for a different model', async () => {
+  const { props, update } = setup()
+  change(steps(), 'd=1')
+  fireEvent.click(button('AI 诊断'))
+  choose(photo)
+  update({ activeId: fill.id })
+  update({ activeId: question.id })
+  await submit()
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: 'd=1', image: null, use_ai: false })
+  update({ activeId: fill.id, model: { ...props.model, name: 'another-model' } })
+  update({ activeId: question.id })
+  expect(steps()).toHaveValue('d=1')
+  fireEvent.click(button('AI 诊断'))
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+})
+
+it('drops the blob URL while another panel is visible and only submits after an explicit click', async () => {
+  const { props, update } = setup()
+  fireEvent.click(button('AI 诊断'))
+  choose(photo)
+  update({ visible: false })
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+  expect(screen.queryByAltText('解答图预览')).not.toBeInTheDocument()
+  expect(button('发送并诊断')).toBeDisabled()
+  update({ visible: true })
+  expect(screen.getByAltText('解答图预览')).toBeVisible()
+  expect(props.onSubmit).not.toHaveBeenCalled()
+  await submit('发送并诊断')
+  expect(props.onSubmit).toHaveBeenCalledWith({ solution: '', image: photo, use_ai: true })
 })
