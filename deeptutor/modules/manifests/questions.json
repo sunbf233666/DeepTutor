@@ -10,6 +10,7 @@
   ],
   "paths": [
     "deeptutor/agents/question",
+    "deeptutor/api/routers/math_tutor.py",
     "deeptutor/api/routers/practice.py",
     "deeptutor/api/routers/question.py",
     "deeptutor/api/routers/question_notebook.py",
@@ -89,6 +90,17 @@
       },
       "auth": "learning",
       "order": 695
+    },
+    {
+      "reference": "deeptutor.api.routers.math_tutor:router",
+      "options": {
+        "prefix": "/api/question-notebook/practice/tutor",
+        "tags": [
+          "math-tutor"
+        ]
+      },
+      "auth": "learning",
+      "order": 696
     }
   ],
   "commands": [],

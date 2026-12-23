@@ -1,5 +1,5 @@
 {
-  "fingerprint": "9fea11309c2def1b538256700fd351573ee134919bc21b97fb24d0ebdd82bdd6",
+  "fingerprint": "20afd0b3c24829f33aa9cb5ab657109ab4e7b5634f609ab771883691faf9d43d",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -3571,6 +3571,72 @@
         "kind": "http",
         "methods": [
           "POST"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.math_tutor:router": [
+      {
+        "path": "",
+        "name": "math_tutor",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/profile",
+        "name": "plan_math_course",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/chat",
+        "name": "ask_math_tutor",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/note",
+        "name": "edit_math_note",
+        "kind": "http",
+        "methods": [
+          "PUT"
+        ]
+      },
+      {
+        "path": "/attempt",
+        "name": "assess_math_attempt",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/vault",
+        "name": "sync_math_vault",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/vault.zip",
+        "name": "download_math_vault",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/textbook",
+        "name": "read_math_textbook",
+        "kind": "http",
+        "methods": [
+          "GET"
         ]
       }
     ],

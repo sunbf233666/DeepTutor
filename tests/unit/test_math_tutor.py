@@ -1,0 +1,296 @@
+"""A real workspace, SQLite history, vault, and the FastAPI boundary. No network."""
+
+import asyncio
+from base64 import b64decode
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+from zipfile import ZipFile
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
+import pytest
+
+from deeptutor.api.routers.math_tutor import router
+from deeptutor.services.path_service import PathService
+from deeptutor.services.practice import tutor_bank as bank
+from deeptutor.services.practice import (
+    tutor_coach,
+    tutor_image,
+)
+from deeptutor.services.practice import tutor_plan as plan
+from deeptutor.services.practice import tutor_registration as registration
+from deeptutor.services.practice import tutor_store as store
+
+
+def uid():
+    return str(uuid4())
+
+
+@pytest.fixture
+def student(tmp_path, monkeypatch):
+    paths = PathService(workspace_root=tmp_path)
+    monkeypatch.setattr(registration, "get_path_service", lambda: paths)
+    monkeypatch.setattr(registration, "register_study_vault", lambda root: "数学学习库")
+    monkeypatch.setattr(bank.exam_bank, "bank_path", lambda: tmp_path / "papers.sqlite3")
+    monkeypatch.setattr(bank, "textbook", lambda name: None)
+    monkeypatch.setattr(store, "current_workspace_id", lambda: "study-1")
+    monkeypatch.setattr(store, "get_current_user", lambda: SimpleNamespace(is_admin=True))
+    monkeypatch.setattr(
+        store, "_model", lambda: {"configured": False, "vision": False, "name": "", "host": ""}
+    )
+    monkeypatch.setenv("DEEPTUTOR_TUTOR_PUBLIC_URL", "http://localhost:3785/learning/tutor?other=1")
+    app = FastAPI()
+    app.include_router(router, prefix="/course")
+    with TestClient(app) as client:
+        yield client
+
+
+TOPIC = "等差数列"
+
+
+def create(client):
+    response = client.post("/course/profile", json={"goal": "我是高二学生，想补一补等差数列"})
+    assert response.status_code == 200
+    return response.json()
+
+
+def attempt(client, solution="C", **fields):
+    return client.post(
+        "/course/attempt",
+        data={
+            "topic": TOPIC,
+            "request_id": uid(),
+            "question_id": -1,
+            "solution": solution,
+            **fields,
+        },
+    )
+
+
+def chat(client, message, **fields):
+    return client.post(
+        "/course/chat", json={"topic": TOPIC, "request_id": uid(), "message": message, **fields}
+    )
+
+
+@pytest.mark.parametrize(
+    ("goal", "grade"),
+    [
+        ("高中一年级", 1),
+        ("我是高 二", 2),
+        ("高２数学", 2),
+        ("11年级", 2),
+        ("十二年级", 3),
+        ("Grade 10", 1),
+    ],
+)
+def test_grade(goal, grade):
+    assert plan.parse_grade(goal) == grade
+
+
+@pytest.mark.parametrize("goal", ["我想提高成绩", "高一还是高二", "初二"])
+def test_no_guess(goal):
+    with pytest.raises(ValueError):
+        plan.parse_grade(goal)
+
+
+def test_course_and_map(student):
+    assert student.get("/course").json()["profile"] is None
+    assert student.get("/course").headers["cache-control"] == "private, no-store"
+    assert student.post("/course/profile", json={"goal": "数学"}).status_code == 422
+    assert student.get("/course/vault.zip").status_code == 422
+    snapshot = create(student)
+    assert len(snapshot["topics"]) == 54
+    assert all(t["mastery"] is None and t["count"] for t in snapshot["topics"])
+    assert snapshot["current"]["name"] == TOPIC
+    q = snapshot["questions"][0]
+    assert q["id"] == -1 and "answer" not in q and "explanation" not in q
+    assert len({n["name"] for n in snapshot["topics"]}) == 54
+    assert snapshot["vault"]["knowledge_base"] == "数学学习库"
+    assert student.get("/course", params={"topic": "不存在"}).status_code == 422
+    assert student.get("/course/textbook", params={"topic": "../test"}).status_code == 404
+    data = student.get("/course/vault.zip")
+    with ZipFile(BytesIO(data.content)) as archive:
+        assert "数学学习画布.canvas" in archive.namelist()
+        page = archive.read("知识点/等差数列.md").decode()
+        assert "dt_workspace=study-1" in page and "practice=1" in page and "other=1" in page
+        assert not any(".sqlite" in name for name in archive.namelist())
+
+
+def test_step_evidence_and_idempotency(student):
+    create(student)
+    key = uid()
+    result = attempt(student, request_id=key).json()
+    assert result["changes"] == [{"name": TOPIC, "before": None, "after": 33}]
+    assert result["recommendation"]["id"] == -2
+    assert attempt(student, request_id=key).json() == result
+    assert attempt(student, request_id=key, question_id=-2).status_code == 409
+    assert attempt(student, question_id=-7).status_code == 422
+    assert attempt(student, question_id=-1000).status_code == 422
+    assert attempt(student, "推导还没完成").json()["changes"] == []
+    assert attempt(student, "B").json()["changes"] == [{"name": TOPIC, "before": 33, "after": 50}]
+    state = student.get("/course").json()
+    assert len(state["attempts"]) == 3 and state["current"]["attempts"] == 2
+    assert state["recent"][0]["solution"] == "B"
+    assert next(t for t in state["topics"] if t["name"] == "数列通项")["mastery"] is None
+    assert "掌握度 50%" in (registration.vault_root() / "知识点/等差数列.md").read_text("utf-8")
+
+
+def test_model_only_updates_substantiated_skills(student, monkeypatch):
+    create(student)
+    assessor = AsyncMock(
+        return_value={
+            "verdict": "partial",
+            "feedback": "计算有误",
+            "steps": ["核对间隔"],
+            "next_hint": "再试一次",
+            "source": "model",
+            "evidence": {TOPIC: 1, "数列通项": 0, "离心率": 1},
+        }
+    )
+    monkeypatch.setattr(tutor_coach, "assess_solution", assessor)
+    result = attempt(student, "a6=5+6d\n答案：C", use_ai=True).json()
+    assert [r["after"] for r in result["changes"]] == [67, 33]
+    assert result["recommendation"]["topic"] == "数列通项"
+    assert result["recommendation"]["id"] != -1
+    assert assessor.await_args.kwargs["use_ai"]
+    assert "evidence" not in result
+
+
+def test_local_discussion_and_obsidian_roundtrip(student):
+    create(student)
+    assert not chat(student, "公差是什么？").json()["addition"]
+    key = uid()
+    response = chat(student, "我发现，等差数列相邻两项的差是常数", request_id=key).json()
+    assert response["source"] == "local" and response["addition"]
+    assert chat(student, "我发现，等差数列相邻两项的差是常数", request_id=key).json() == response
+    state = student.get("/course").json()
+    assert len(state["history"]) == 4
+    path = registration.vault_root() / "知识点/等差数列.md"
+    assert path.read_text("utf-8").count("等差数列相邻两项的差是常数") == 1
+    path.write_text(path.read_text("utf-8") + "\n手写补充\n", "utf-8")
+    assert student.get("/course/vault.zip").status_code == 422
+    assert student.post("/course/vault?read=true").json() == {"imported": 1}
+    note = student.get("/course").json()["current"]["note"]
+    assert note.endswith("手写补充")
+    assert (
+        student.put(
+            "/course/note", json={"topic": TOPIC, "text": "新内容", "previous": ""}
+        ).status_code
+        == 409
+    )
+    assert student.put(
+        "/course/note", json={"topic": TOPIC, "text": "新内容", "previous": note}
+    ).is_success
+    assert "新内容" in path.read_text("utf-8")
+    assert student.get("/course/vault.zip").is_success
+
+
+def test_classify_to_another_topic_and_change_grade_without_data_loss(student):
+    create(student)
+    response = chat(student, "我发现等比数列的公比也可以是负数").json()
+    assert response["topic"] == "等比数列" and response["addition"]
+    assert not store.state()["current"]["note"]
+    assert response["addition"] in store.state("等比数列")["current"]["note"]
+    attempt(student, "B")
+    assert len(store.create("高一函数")["topics"]) == 74
+    assert store.state()["recent"] == []
+    assert len(store.create("高三总复习")["topics"]) == 141
+    assert store.state(TOPIC)["current"]["mastery"] == 67
+    assert store.create("高二椭圆")["current"]["name"] == "椭圆标准方程"
+    assert "公比" in store.state("等比数列")["current"]["note"]
+
+
+def test_conflicts_preserve_external_edits_and_grade(student):
+    create(student)
+    path = registration.vault_root() / "知识点/等差数列.md"
+    original = path.read_text("utf-8") + "\n来自 Obsidian\n"
+    path.write_text(original, "utf-8")
+    attempt(student)
+    assert store.state()["vault"]["skipped"]
+    store.save_note(TOPIC, "来自网页", "")
+    assert store.state()["vault"]["conflicts"]
+    assert path.read_text("utf-8") == original
+    assert student.post("/course/vault?read=true").status_code == 422
+    assert store.state()["current"]["mastery"] == 33
+    assert store.state()["current"]["note"] == "来自网页"
+
+
+def test_no_knowledge_module_or_disk_error_does_not_lose_work(student, monkeypatch):
+    create(student)
+    monkeypatch.setattr(
+        store.vault, "export_vault", lambda *a: (_ for _ in ()).throw(OSError("private-path"))
+    )
+    assert attempt(student).is_success
+    state = store.state()
+    assert "private-path" not in state["vault"]["error"]
+    assert state["current"]["mastery"] == 33
+    assert student.get("/course/vault.zip").status_code == 422
+
+
+def test_multi_window_submits(student):
+    create(student)
+    key = uid()
+
+    def submit(i):
+        return asyncio.run(store.submit(TOPIC, key if i % 2 == 0 else uid(), -1, "B", None, False))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(submit, range(6)))
+    assert results[0] == results[2] == results[4]
+    assert store.state()["current"]["attempts"] == 4
+
+
+def test_workspace_isolation(student, tmp_path, monkeypatch):
+    create(student)
+    attempt(student, "B")
+    other = PathService(workspace_root=tmp_path / "other")
+    monkeypatch.setattr(registration, "get_path_service", lambda: other)
+    monkeypatch.setattr(store, "get_current_user", lambda: SimpleNamespace(is_admin=False))
+    assert store.state()["profile"] is None
+    state = create(student)
+    assert state["current"]["mastery"] is None and "path" not in state["vault"]
+
+
+def test_image_consent_validation_and_privacy(student, monkeypatch):
+    create(student)
+    data = {"question_id": -1, "request_id": uid(), "topic": TOPIC}
+    buf = BytesIO()
+    im = Image.new("RGB", (1900, 450), "red")
+    im.save(buf, "JPEG", exif=b"Exif\x00\x00private-location")
+    files = {"image": ("test.jpg", buf.getvalue(), "image/jpeg")}
+    assert student.post("/course/attempt", data=data, files=files).status_code == 422
+    data["use_ai"] = "true"
+    assert (
+        student.post(
+            "/course/attempt", data=data, files={"image": ("fake.png", b"fake")}
+        ).status_code
+        == 422
+    )
+    assessor = AsyncMock(
+        return_value={
+            "verdict": "ungraded",
+            "steps": [],
+            "feedback": "看不清",
+            "source": "ungraded",
+            "evidence": {},
+            "next_hint": "重新上传",
+        }
+    )
+    monkeypatch.setattr(tutor_coach, "assess_solution", assessor)
+    result = student.post("/course/attempt", data=data, files=files)
+    assert result.is_success
+    url = assessor.await_args.kwargs["image"]
+    raw = b64decode(url.split(",")[1])
+    assert b"private-location" not in raw
+    assert Image.open(BytesIO(raw)).width == 1600
+    state = store.state()
+    assert state["recent"][0]["has_image"] and url not in json.dumps(state)
+    assert not list(registration.vault_root().parent.rglob("*.jpg"))
+    monkeypatch.setattr(tutor_image, "MAX_IMAGE_BYTES", 10)
+    assert student.post("/course/attempt", data=data, files=files).status_code == 413
