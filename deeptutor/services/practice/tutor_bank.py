@@ -202,6 +202,15 @@ def _paper_rows(path: Path, version: tuple, wal_version: tuple | None) -> tuple[
                 item = records[qid]
                 if item["kind"] == ("单选题" if answer in "ABCD" else "填空题"):
                     item.update(source="curated", answer=answer, explanation=explanation)
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='personal_answer_keys'"
+        ).fetchone():
+            for qid, value in db.execute("SELECT question_id,answer FROM personal_answer_keys"):
+                item = records.get(qid)
+                if item and item["source"] == "paper":
+                    answer = exam_bank.personal_answer(item["kind"], value)
+                    if answer:
+                        item.update(answer=answer, personal_key=True)
         return tuple(item for item in records.values() if item["tags"])
 
 

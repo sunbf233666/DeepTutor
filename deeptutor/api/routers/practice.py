@@ -333,16 +333,23 @@ async def import_math_paper(
     year: int = Form(..., ge=1900, le=2100),
     name: str = Form(..., max_length=100),
     tags: str = Form(..., max_length=100000),
+    keys: str = Form("", max_length=100000),
 ):
     data = await _read_paper(file)
     try:
         labels = json.loads(tags)
+        answers = json.loads(keys) if keys else None
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(422, "知识点和参考答案请使用 JSON 数组。") from exc
+    try:
         if not isinstance(labels, list) or not all(
             isinstance(row, list) and all(isinstance(item, str) for item in row) for row in labels
         ):
             raise ValueError("知识点格式错误。")
+        if keys and not isinstance(answers, list):
+            raise ValueError("参考答案请按题号顺序填写，未填写的题目用空字符串。")
         return await asyncio.to_thread(
-            exam_bank.save_paper, exam_bank.bank_path(), data, year, name, labels
+            exam_bank.save_paper, exam_bank.bank_path(), data, year, name, labels, keys=answers
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

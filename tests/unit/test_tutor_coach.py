@@ -53,6 +53,21 @@ def model(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_personal_key_local_and_disputed(model):
+    q = {**QUESTION, "personal_key": True, "answer": "C"}
+    local = await assess_solution(question=q, solution="C")
+    assert "个人录入" in local["feedback"] and local["verdict"] == "correct"
+    model.return_value = json.dumps(
+        {**REVIEW, "verdict": "incorrect", "evidence": [{**TOPIC, "score": 0, "quote": "C"}]}
+    )
+    checked = await assess_solution(question=q, solution="C", use_ai=True)
+    assert checked["verdict"] == "ungraded" and not checked["evidence"]
+    assert "个人录入" in checked["feedback"]
+    payload = json.loads(model.await_args.kwargs["prompt"])
+    assert "answer" not in payload["question"] and "explanation" not in payload["question"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("kind", "key", "answer", "verdict", "credit"),
     [

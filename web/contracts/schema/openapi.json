@@ -1173,6 +1173,12 @@
             "title": "File",
             "type": "string"
           },
+          "keys": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Keys",
+            "type": "string"
+          },
           "name": {
             "maxLength": 100,
             "title": "Name",

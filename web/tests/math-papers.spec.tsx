@@ -66,6 +66,30 @@ it('requires a topic on each question and sends the reviewed primary tag first',
   expect(screen.getAllByRole('article')).toHaveLength(2)
 })
 
+it('submits optional local keys in question order and leaves written proofs blank', async () => {
+  vi.mocked(api.previewMathPaper).mockResolvedValue({
+    existing: null,
+    questions: [
+      { ...first, image: 'AQ==' },
+      { ...second, image: 'Ag==' },
+    ],
+  })
+  vi.mocked(api.saveMathPaper).mockResolvedValue({ id: paper.id, created: 2 })
+  await upload()
+  const key = await screen.findByLabelText('第 1 题个人参考答案')
+  expect(screen.queryByLabelText('第 2 题个人参考答案')).not.toBeInTheDocument()
+  fireEvent.change(key, { target: { value: ' B ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Import 2 questions' }))
+  await screen.findByText('Added 2 questions.')
+  expect(api.saveMathPaper).toHaveBeenCalledWith(
+    file,
+    2026,
+    paper.name,
+    [first.tags, second.tags],
+    ['B', '']
+  )
+})
+
 it('opens the existing paper on duplicate upload without submitting a new record', async () => {
   vi.mocked(api.getMathPapers).mockResolvedValueOnce({ papers: [], topics })
   vi.mocked(api.previewMathPaper).mockResolvedValue({ existing: paper.id, questions: [] })

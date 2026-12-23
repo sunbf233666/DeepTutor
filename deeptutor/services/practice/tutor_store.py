@@ -100,6 +100,7 @@ def state(topic: str = "") -> dict:
             source: sum(q["source"] == source for q in questions)
             for source in ("drill", "curated", "paper")
         }
+        total["personal_keys"] = sum(bool(q.get("personal_key")) for q in questions)
         if not profile:
             return {"profile": None, "model": status, "bank": total}
         topics = _topics(db, profile, questions)

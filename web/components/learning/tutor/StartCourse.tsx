@@ -233,7 +233,7 @@ export function StartCourse(props: Props) {
               {' 道原卷题'}
             </span>
             <span>
-              <strong>{bank.curated + bank.drill}</strong>
+              <strong>{bank.curated + bank.drill + (bank.personal_keys ?? 0)}</strong>
               {' 道可离线核对'}
             </span>
           </div>

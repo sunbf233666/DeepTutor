@@ -91,6 +91,7 @@ def public_questions(questions: list[dict], topic: str, tried: dict) -> list[dic
             text=q["text"] if q["id"] < 0 else "",
             tried=q["id"] in tried,
             verified=bool(q["answer"]),
+            personal_key=bool(q.get("personal_key")),
         )
         rows.append(item)
     return rows

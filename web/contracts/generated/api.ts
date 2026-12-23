@@ -13035,6 +13035,11 @@ export interface components {
        * Format: binary
        */
       readonly file: string;
+      /**
+       * Keys
+       * @default
+       */
+      readonly keys: string;
       /** Name */
       readonly name: string;
       /** Tags */

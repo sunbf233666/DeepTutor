@@ -173,6 +173,7 @@ function Prompt({ question }: { question: TutorQuestion }) {
       <div className={styles.meta}>
         <strong>{question.kind}</strong>
         <span>{question.tags.join(' · ')}</span>
+        {question.personal_key && <span>{'个人录入参考答案'}</span>}
       </div>
       {question.id > 0 && !broken ? (
         <a
@@ -441,9 +442,11 @@ function Attempt({
               </>
             ) : (
               <>
-                {question.verified
-                  ? '答案在本地核对，不会发送给外部模型。'
-                  : '此题暂无标准答案。本地提交仅保留作答，不改变掌握度。'}
+                {question.personal_key
+                  ? '将按个人录入的参考答案在本地核对，请确认答案可靠。'
+                  : question.verified
+                    ? '答案在本地核对，不会发送给外部模型。'
+                    : '此题暂无标准答案。本地提交仅保留作答，不改变掌握度。'}
                 {!canUseAI
                   ? ' ' + uploadHint
                   : model.vision

@@ -19,6 +19,7 @@ from deeptutor.services.workspace.context import current_workspace_id
 from .exam_pdf import split_paper
 from .exam_schema import CURRICULUM, SCHEMA
 from .exam_topics import classify
+from .tutor_coach import _FULL_WIDTH, _number
 
 DB_NAME = "高考数学题库.sqlite3"
 MAX_PDF_BYTES = 20 * 1024 * 1024
@@ -150,7 +151,30 @@ def preview_paper(path: Path, data: bytes) -> dict:
     }
 
 
-def save_paper(path: Path, data: bytes, year: int, name: str, tags: list[list[str]]) -> dict:
+def personal_answer(kind: str, value: str) -> str | None:
+    """Normalize a key the local grader can judge. Blank skips a question, None is invalid."""
+    if not isinstance(value, str) or len(value) > 100:
+        return None
+    value = value.strip().translate(_FULL_WIDTH).upper()
+    if not value:
+        return ""
+    if kind == "单选题" and re.fullmatch("[A-D]", value):
+        return value
+    if kind == "多选题" and re.fullmatch("[A-D]{2,4}", value) and len(set(value)) == len(value):
+        return "".join(sorted(value))
+    if kind == "填空题" and len(value.splitlines()) == 1 and _number(value) is not None:
+        return re.sub(r"\s", "", value)
+    return None
+
+
+def save_paper(
+    path: Path,
+    data: bytes,
+    year: int,
+    name: str,
+    tags: list[list[str]],
+    keys: list[str] | None = None,
+) -> dict:
     name = name.strip()
     if not name or len(name) > 100:
         raise ValueError("请填写 1 至 100 个字符的试卷名称。")
@@ -158,6 +182,20 @@ def save_paper(path: Path, data: bytes, year: int, name: str, tags: list[list[st
     questions = split_paper(data)
     if len(tags) != len(questions):
         raise ValueError("题量已变化，请重新预览试卷。")
+    if keys is None:
+        keys = [""] * len(questions)
+    if not isinstance(keys, list) or len(keys) != len(questions):
+        raise ValueError("参考答案数量与题量不一致，未填写的题目请留空。")
+    answers = []
+    for question, value in zip(questions, keys, strict=True):
+        answer = personal_answer(question.kind, value)
+        if answer is None:
+            raise ValueError(
+                f"第 {question.number} 题的参考答案格式错误。"
+                "单选请填 A 至 D，多选请填不重复的字母组合（如 AC），"
+                "填空请填数字或分数，解答题请留空。"
+            )
+        answers.append(answer)
     relative = Path("导入试卷") / f"{digest}.pdf"
     target = path.parent / relative
     created = False
@@ -171,19 +209,32 @@ def save_paper(path: Path, data: bytes, year: int, name: str, tags: list[list[st
                 "SELECT 1 FROM papers WHERE year=? AND name=?", (year, name)
             ).fetchone():
                 raise ValueError("同年已有同名试卷，请核对年份或修改卷名。")
+            if any(answers):
+                # Keep the original bank schema intact until a new paper includes a key.
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS personal_answer_keys (
+                        question_id INTEGER PRIMARY KEY REFERENCES questions(id) ON DELETE CASCADE,
+                        answer TEXT NOT NULL CHECK(length(answer) BETWEEN 1 AND 100)
+                    )
+                """)
             _seed(conn)
             ids = {r["name"]: r["id"] for r in conn.execute("SELECT id,name FROM knowledge_points")}
             paper_id = conn.execute(
                 "INSERT INTO papers(year,name,pdf_path,sha256) VALUES(?,?,?,?)",
                 (year, name, relative.as_posix(), digest),
             ).lastrowid
-            for q, names in zip(questions, tags, strict=True):
+            for q, names, answer in zip(questions, tags, answers, strict=True):
                 if not names or len(set(names)) != len(names) or not set(names) <= ids.keys():
                     raise ValueError(f"第 {q.number} 题的知识点为空、重复或无效。")
                 qid = conn.execute(
                     "INSERT INTO questions(paper_id,number,kind,title,search_text) VALUES(?,?,?,?,?)",
                     (paper_id, q.number, q.kind, _title(q.text), q.text),
                 ).lastrowid
+                if answer:
+                    conn.execute(
+                        "INSERT INTO personal_answer_keys(question_id,answer) VALUES(?,?)",
+                        (qid, answer),
+                    )
                 conn.execute("INSERT INTO question_images VALUES(?,?)", (qid, q.png))
                 conn.executemany(
                     "INSERT INTO source_regions VALUES(?,?,?,?,?,?,?)",

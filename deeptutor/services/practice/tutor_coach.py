@@ -119,6 +119,12 @@ def _verified(question: dict, given: str | None) -> dict | None:
         verdict, feedback = "partial", "选出的选项都正确，还有选项漏选。"
     else:
         verdict, feedback = "incorrect", "最终答案与已核对的参考答案不符。"
+    if question.get("personal_key"):
+        feedback = {
+            "correct": "最终答案与个人录入的参考答案一致。",
+            "partial": "按个人录入的参考答案，还有选项漏选。",
+            "incorrect": "最终答案与个人录入的参考答案不符。",
+        }[verdict]
     explanation = (question.get("explanation") or "").strip()
     return {
         "verdict": verdict,
@@ -240,6 +246,10 @@ async def _ask(question: dict, solution: str, image: str | None) -> dict:
 
     fields = ("title", "text", "kind", "options", "tags", "answer", "explanation")
     payload = {k: question[k] for k in fields if k in question}
+    if question.get("personal_key"):
+        # A personal answer is unverified. Ask for an independent solution.
+        payload.pop("answer", None)
+        payload.pop("explanation", None)
     sources = {"试题原图": question.get("image"), "学生解答图": image}
     pictures = {name: url for name, url in sources.items() if url}
     prompt = json.dumps(
@@ -311,6 +321,10 @@ async def assess_solution(
                     result["verdict"] == "partial" and (work or image)
                 ):
                     return result
+                if question.get("personal_key") and result["verdict"] != "ungraded":
+                    return _pending(
+                        "AI 判断和个人录入的参考答案不一致。", "请核对原题、选项和参考答案。"
+                    )
                 reason = (
                     "AI 未能判断解题过程。"
                     if result["verdict"] == "ungraded"

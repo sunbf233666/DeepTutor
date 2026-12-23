@@ -18,7 +18,18 @@ const field = 'min-w-0 rounded-lg border border-border bg-background px-3 py-2 t
 const action =
   'inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50'
 
-type Draft = { file: File; year: string; name: string; questions: PreviewQuestion[] }
+type Draft = {
+  file: File
+  year: string
+  name: string
+  questions: PreviewQuestion[]
+  keys: Record<number, string>
+}
+const hints: Record<string, string> = {
+  单选题: '如 B',
+  多选题: '如 ACD',
+  填空题: '单个数字或分数，如 2/3',
+}
 
 export function MathPapers({
   onSaved,
@@ -84,7 +95,7 @@ export function MathPapers({
       const stem = file.name.replace(/\.pdf$/i, '')
       const year = stem.match(/(?:19|20)\d{2}/)?.[0] ?? ''
       const name = stem.match(/[（(]([^()（）]+)[)）]$/)?.[1] ?? stem
-      setDraft({ file, year, name, questions: result.questions })
+      setDraft({ file, year, name, questions: result.questions, keys: {} })
     } catch (reason) {
       setError(String(reason))
     } finally {
@@ -103,11 +114,13 @@ export function MathPapers({
     setBusy(true)
     setError('')
     try {
+      const answers = draft.questions.map(q => draft.keys[q.number]?.trim() || '')
       const result = await saveMathPaper(
         draft.file,
         Number(draft.year),
         draft.name.trim(),
-        draft.questions.map(q => q.tags)
+        draft.questions.map(q => q.tags),
+        ...(answers.some(Boolean) ? [answers] : [])
       )
       setDraft(null)
       setNotice(
@@ -365,6 +378,23 @@ export function MathPapers({
               </select>
             )}
           </div>
+          {draft && hints[q.kind] && (
+            <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              {'个人参考答案（选填）'}
+              <input
+                aria-label={'第 ' + q.number + ' 题个人参考答案'}
+                className={field + ' max-w-full'}
+                placeholder={hints[q.kind]}
+                maxLength={100}
+                disabled={busy}
+                value={draft.keys[q.number] ?? ''}
+                onChange={event =>
+                  setDraft({ ...draft, keys: { ...draft.keys, [q.number]: event.target.value } })
+                }
+              />
+              {'将用于本地核对和掌握度评估'}
+            </label>
+          )}
         </article>
       ))}
     </section>

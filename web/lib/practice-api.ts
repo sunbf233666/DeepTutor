@@ -78,10 +78,8 @@ function params(): string {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   }).toString()
 }
-export const getPracticeSummary = () =>
-  request<PracticeSummary>(`/summary?${params()}`)
-export const getPracticeQueue = () =>
-  request<PracticeQuestion[]>(`/queue?${params()}`)
+export const getPracticeSummary = () => request<PracticeSummary>(`/summary?${params()}`)
+export const getPracticeQueue = () => request<PracticeQuestion[]>(`/queue?${params()}`)
 export const getPracticeQuestion = (id: number, workspaceId?: string) =>
   request<PracticeQuestion>(`/questions/${id}`, undefined, workspaceId)
 export const checkPracticeAnswer = (id: number, answer: string, workspaceId?: string) =>
@@ -135,17 +133,27 @@ export const mathImageUrl = (id: number) => apiUrl(`${ROOT}/math-papers/images/$
 export function previewMathPaper(file: File) {
   const body = new FormData()
   body.append('file', file)
-  return request<{ existing: number | null; questions: PreviewQuestion[] }>('/math-papers/preview', {
-    method: 'POST',
-    body,
-  })
+  return request<{ existing: number | null; questions: PreviewQuestion[] }>(
+    '/math-papers/preview',
+    {
+      method: 'POST',
+      body,
+    }
+  )
 }
 
-export function saveMathPaper(file: File, year: number, name: string, tags: string[][]) {
+export function saveMathPaper(
+  file: File,
+  year: number,
+  name: string,
+  tags: string[][],
+  keys?: string[]
+) {
   const body = new FormData()
   body.append('file', file)
   body.append('year', String(year))
   body.append('name', name)
   body.append('tags', JSON.stringify(tags))
+  if (keys?.some(Boolean)) body.append('keys', JSON.stringify(keys))
   return request<{ id: number; created: number }>('/math-papers', { method: 'POST', body })
 }

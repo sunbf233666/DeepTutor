@@ -45,7 +45,7 @@ export type TutorTurn = {
 
 type Base = {
   model: TutorModel
-  bank: { drill: number; curated: number; paper: number }
+  bank: { drill: number; curated: number; paper: number; personal_keys?: number }
 }
 
 export type Course = Base & {
