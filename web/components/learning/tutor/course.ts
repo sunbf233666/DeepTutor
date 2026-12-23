@@ -1,0 +1,76 @@
+import type { Assessment, Recommendation, TutorModel, TutorQuestion } from './types'
+
+export type Topic = {
+  name: string
+  book: string
+  chapter: string
+  count: number
+  attempts: number
+  mastery: number | null
+  has_note: boolean
+}
+
+export type ActiveTopic = Omit<Topic, 'has_note'> & {
+  lesson: { summary: string; example: string; formula: string; pitfall: string; lab: string | null }
+  page: number | null
+  note: string
+}
+
+export type Vault = {
+  error?: string
+  conflicts?: string[]
+  skipped?: string[]
+  entry?: string
+  canvas?: string
+  path?: string
+  knowledge_base: string | null
+}
+
+export type Attempt = {
+  topic: string
+  title: string
+  solution: string
+  has_image: boolean
+  created: string
+  review: Assessment
+}
+
+export type TutorTurn = {
+  role: 'user' | 'assistant'
+  content: string
+  source?: 'model' | 'local'
+  topic?: string
+  saved?: boolean
+}
+
+type Base = {
+  model: TutorModel
+  bank: { drill: number; curated: number; paper: number }
+}
+
+export type Course = Base & {
+  profile: { grade: string; goal: string }
+  current: ActiveTopic
+  topics: Topic[]
+  vault: Vault
+  questions: TutorQuestion[]
+  history: TutorTurn[]
+  recommendation: Recommendation | null
+  attempts: Attempt[]
+  recent: Attempt[]
+}
+
+export type Snapshot = Course | (Base & { profile: null })
+export type View = 'learn' | 'practice' | 'chat' | 'review'
+export type Tool = 'papers' | 'map' | 'vault' | 'profile'
+
+export function syncWarning(vault: Vault) {
+  if (vault.error) return vault.error
+  if (vault.conflicts?.length) return '两端都有修改，请合并笔记'
+  if (vault.skipped?.length) return '有 Obsidian 补充待同步'
+  return ''
+}
+
+export function percent(score: number | null) {
+  return score === null ? '待测' : score + '%'
+}

@@ -17,9 +17,19 @@ const experiments: Record<string, Experiment> = {
   ...investigations,
 }
 
-export function TopicLab({ lab, topic }: { lab: string; topic: string }) {
+export function TopicLab({
+  lab,
+  topic,
+  language,
+}: {
+  lab: string
+  topic: string
+  language?: string
+}) {
   if (!Object.hasOwn(experiments, lab)) return null
-  return <Lab key={lab + '/' + topic} experiment={experiments[lab]} topic={topic} />
+  return (
+    <Lab key={lab + '/' + topic} experiment={experiments[lab]} topic={topic} language={language} />
+  )
 }
 
 function snap(value: number, dial: Dial) {
@@ -57,8 +67,16 @@ function DialRow({
   )
 }
 
-function Lab({ experiment, topic }: { experiment: Experiment; topic: string }) {
-  const { t } = useTranslation()
+function Lab({
+  experiment,
+  topic,
+  language,
+}: {
+  experiment: Experiment
+  topic: string
+  language?: string
+}) {
+  const { t } = useTranslation(undefined, { lng: language })
   const { dial, second, title, prompt, plot, drag } = experiment
   const [value, setValue] = useState(dial.start)
   const [extra, setExtra] = useState(second?.start ?? 0)

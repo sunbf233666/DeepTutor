@@ -1,0 +1,218 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { TutorPage } from '@/components/learning/tutor/TutorPage'
+import type { Course, Snapshot } from '@/components/learning/tutor/course'
+import { initI18n } from '@/i18n/init'
+import * as api from '@/components/learning/tutor/requests'
+
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}))
+vi.mock('@/components/learning/tutor/requests', () => ({
+  getCourse: vi.fn(),
+  createCourse: vi.fn(),
+  tutorChat: vi.fn(),
+  noteUpdate: vi.fn(),
+  submitAttempt: vi.fn(),
+  downloadVault: vi.fn(),
+  syncVault: vi.fn(),
+  textbookUrl: (topic: string, page: number) => '/textbook/' + topic + '#page=' + page,
+}))
+vi.mock('@/lib/practice-api', () => ({
+  getMathPapers: async () => ({
+    papers: [{ id: 1, name: '小测', year: 2026, total: 1 }],
+    topics: ['等差数列'],
+  }),
+  getMathQuestions: async () => [
+    { id: 9, number: 1, title: '新试题', kind: '单选题', tags: ['等差数列'] },
+  ],
+  mathImageUrl: (id: number) => '/images/' + id,
+  previewMathPaper: vi.fn(),
+  saveMathPaper: vi.fn(),
+}))
+
+initI18n('en')
+const model = { configured: true, vision: true, host: 'models.example', name: 'tutor-test' }
+const bank = { drill: 2, paper: 1, curated: 0 }
+const first = {
+  name: '等差数列',
+  chapter: '数列',
+  book: '选择性必修第二册',
+  count: 2,
+  has_note: false,
+  attempts: 0,
+  mastery: null,
+}
+const second = { ...first, name: '等比数列', count: 1 }
+const lesson = {
+  summary: '相邻两项的差相等',
+  formula: 'aₙ=a₁+(n−1)d',
+  example: '1, 3, 5',
+  pitfall: '注意间隔数',
+  lab: 'arithmetic',
+}
+const q = {
+  id: -1,
+  kind: '单选题',
+  tags: ['等差数列'],
+  title: '算间隔',
+  text: '模拟题干',
+  options: ['选项甲', '选项乙'],
+  source: 'drill',
+  paper: '原创',
+  number: 1,
+  year: null,
+  verified: true,
+  tried: false,
+} as const
+function example(): Course {
+  return {
+    bank,
+    model,
+    profile: { grade: '高二', goal: '我读高二' },
+    topics: [first, second],
+    current: { ...first, lesson, page: 17, note: '' },
+    questions: [
+      { ...q, tags: [...q.tags], options: [...q.options] },
+      {
+        ...q,
+        id: 9,
+        source: 'paper',
+        tags: [...q.tags],
+        options: [],
+        verified: false,
+        year: 2026,
+        paper: '小测',
+        text: '',
+      },
+    ],
+    history: [],
+    recommendation: null,
+    attempts: [],
+    recent: [],
+    vault: { entry: '00 数学学习地图.md', path: 'C:/test', knowledge_base: '数学学习库' },
+  }
+}
+let state: Snapshot
+const btn = (name: string) => screen.getByRole('button', { name })
+const click = (name: string) => fireEvent.click(btn(name))
+beforeEach(() => {
+  vi.resetAllMocks()
+  window.history.replaceState(null, '', '/learning/tutor?dt_workspace=class')
+  state = example()
+  vi.mocked(api.getCourse).mockImplementation(async () => state)
+  vi.mocked(api.createCourse).mockImplementation(async () => example())
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+  }
+})
+it('builds a course from a sentence, links the right page and preserves workspace scope', async () => {
+  state = { bank, model, profile: null }
+  render(<TutorPage />)
+  await screen.findByText('生成学习地图')
+  fireEvent.click(screen.getByRole('button', { name: /圆锥曲线\s*椭圆标准方程/ }))
+  const input = screen.getByLabelText('说说你的年级和学习目标')
+  expect(input).toHaveValue('我上高二，想弄懂椭圆标准方程')
+  fireEvent.change(input, { target: { value: '高二复习等差数列' } })
+  click('生成学习地图')
+  await screen.findByText('相邻两项的差相等')
+  expect(api.createCourse).toHaveBeenCalledWith('高二复习等差数列')
+  expect(screen.getByRole('link', { name: '教材原页 · PDF 17' })).toHaveAttribute(
+    'href',
+    '/textbook/等差数列#page=17'
+  )
+  expect(screen.getByRole('button', { name: '重置' })).toBeVisible()
+  expect(new URLSearchParams(location.search).get('dt_workspace')).toBe('class')
+  expect(screen.getByLabelText('公差 d')).toHaveValue('3')
+})
+it('follows the Obsidian practice link and shows a local assessment with a new recommendation', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/learning/tutor?dt_workspace=class&topic=等差数列&practice=1'
+  )
+  vi.mocked(api.submitAttempt).mockResolvedValue({
+    question_id: -1,
+    source: 'verified',
+    verdict: 'correct',
+    feedback: '答题结果无误',
+    steps: ['核对公式'],
+    changes: [{ name: '等差数列', before: null, after: 67 }],
+    next_hint: '推导一次',
+    recommendation: { topic: '等差数列', id: 9, reason: '试试新题', title: '小测' },
+  })
+  render(<TutorPage />)
+  await screen.findByText('模拟题干')
+  expect(api.getCourse).toHaveBeenCalledWith('等差数列', expect.any(AbortSignal))
+  fireEvent.click(screen.getByRole('radio', { name: /B\s*选项乙/ }))
+  click('提交作答')
+  await screen.findByText('答题结果无误')
+  expect(api.submitAttempt).toHaveBeenCalledWith(
+    '等差数列',
+    -1,
+    { solution: '答案：B', use_ai: false, image: null },
+    expect.any(String)
+  )
+  click('练推荐题')
+  await waitFor(() =>
+    expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
+  )
+})
+it('keeps unsent text on failure and reuses the same id for a retry, with local mode as default', async () => {
+  vi.mocked(api.tutorChat)
+    .mockRejectedValueOnce(new Error('暂时离线'))
+    .mockResolvedValueOnce({ reply: '成功', topic: '等差数列', addition: '笔记', source: 'local' })
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('问家教')
+  const input = screen.getByLabelText('给数学家教发消息')
+  fireEvent.change(input, { target: { value: '我发现公差可以小于零' } })
+  click('发送')
+  await screen.findByRole('alert')
+  expect(input).toHaveValue('我发现公差可以小于零')
+  const id = vi.mocked(api.tutorChat).mock.calls[0][3]
+  state = { ...example(), current: { ...example().current, note: '这是保存后的结论' } }
+  click('发送')
+  await screen.findByText('这是保存后的结论')
+  expect(api.tutorChat).toHaveBeenNthCalledWith(2, '等差数列', '我发现公差可以小于零', false, id)
+  expect(input).toHaveValue('')
+  fireEvent.click(screen.getByLabelText('AI 答疑'))
+  expect(screen.getByText(/models.example/)).toBeVisible()
+})
+it('lets students edit notes and read external updates without overwriting another edit', async () => {
+  vi.mocked(api.noteUpdate).mockRejectedValueOnce(new Error('请先合并'))
+  vi.mocked(api.syncVault).mockResolvedValue({ imported: 1 })
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('问家教')
+  click('编辑笔记')
+  const editor = screen.getByLabelText('我的补充')
+  fireEvent.change(editor, { target: { value: '我的方法' } })
+  click('保存笔记')
+  await screen.findByText('请先合并')
+  expect(api.noteUpdate).toHaveBeenCalledWith('等差数列', '我的方法', '')
+  expect(editor).toHaveValue('我的方法')
+  click('Obsidian')
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByText('C:/test')).toBeVisible()
+  click('读取我的补充')
+  await screen.findByText('已读取 1 个知识点的补充。')
+  expect(api.syncVault).toHaveBeenCalledWith(true)
+})
+it('searches a chapter and routes from a paper to the matching question', async () => {
+  render(<TutorPage />)
+  await screen.findByText('知识卡')
+  fireEvent.change(screen.getByLabelText('查找知识点'), { target: { value: '等比' } })
+  const nav = screen.getByRole('navigation', { name: '学习地图' })
+  expect(within(nav).queryByText('等差数列')).not.toBeInTheDocument()
+  expect(within(nav).getByText('等比数列')).toBeInTheDocument()
+  click('我的试卷')
+  await screen.findByText('练这道题')
+  expect(within(screen.getByRole('dialog')).getByText('添加试卷')).toBeVisible()
+  click('练这道题')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('img', { name: '算间隔' })).toHaveAttribute('src', '/images/9')
+})

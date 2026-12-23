@@ -1,0 +1,70 @@
+import { apiFetch, apiUrl } from '@/shared/api/client'
+import type { Course, Snapshot } from './course'
+import type { Assessment, Submission } from './types'
+
+const root = '/api/question-notebook/practice/tutor'
+
+async function request(path: string, init?: RequestInit) {
+  const response = await apiFetch(apiUrl(root + path), { cache: 'no-store', ...init })
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}))
+    const message =
+      response.status === 404
+        ? '当前服务没有启用数学家教，请从最新源码启动服务。'
+        : '暂时无法完成，请稍后重试。'
+    throw new Error(typeof body.detail === 'string' ? body.detail : message)
+  }
+  return response
+}
+
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await request(path, init)).json()
+}
+
+const post = (payload: unknown) => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(payload),
+})
+
+export const getCourse = (topic = '', signal?: AbortSignal) =>
+  json<Snapshot>(topic ? '?topic=' + encodeURIComponent(topic) : '', { signal })
+
+export const createCourse = (goal: string) => json<Course>('/profile', post({ goal }))
+
+export const noteUpdate = (topic: string, text: string, previous: string) =>
+  json('/note', { ...post({ topic, text, previous }), method: 'PUT' })
+
+export const tutorChat = (topic: string, message: string, use_ai: boolean, request_id: string) =>
+  json<{ reply: string; topic: string; addition: string; source: 'local' | 'model' }>(
+    '/chat',
+    post({ topic, message, use_ai, request_id })
+  )
+
+export function submitAttempt(topic: string, id: number, answer: Submission, requestId: string) {
+  const body = new FormData()
+  body.set('topic', topic)
+  body.set('request_id', requestId)
+  body.set('question_id', String(id))
+  body.set('solution', answer.solution)
+  body.set('use_ai', String(answer.use_ai))
+  if (answer.image && answer.use_ai) body.set('image', answer.image)
+  return json<Assessment>('/attempt', { method: 'POST', body })
+}
+
+export const syncVault = (read = false) =>
+  json<{ imported: number }>('/vault?read=' + read, { method: 'POST' })
+
+export async function downloadVault() {
+  const response = await request('/vault.zip')
+  const url = URL.createObjectURL(await response.blob())
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = '数学学习库.zip'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function textbookUrl(topic: string, page: number) {
+  return apiUrl(root + '/textbook?topic=' + encodeURIComponent(topic)) + '#page=' + page
+}

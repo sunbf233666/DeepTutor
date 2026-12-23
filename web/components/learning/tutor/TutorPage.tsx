@@ -1,0 +1,437 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import {
+  ArrowRight,
+  BookMarked,
+  BookOpen,
+  ChartNoAxesCombined,
+  ChevronDown,
+  FileUp,
+  ListTree,
+  LoaderCircle,
+  MessageSquare,
+  PenLine,
+  Settings2,
+  X,
+} from 'lucide-react'
+import { ensureLanguage } from '@/i18n/init'
+import { FeaturePage } from '@/components/layout/FeaturePage'
+import { PracticePanel } from './PracticePanel'
+import { GoalForm, StartCourse } from './StartCourse'
+import { Lesson, Review, TopicRail } from './StudyPanels'
+import { Conversation } from './Conversation'
+import { PaperLibrary, StudyModal, VaultTools } from './StudyTools'
+import { percent, syncWarning, type Course, type Snapshot, type Tool, type View } from './course'
+import type { Assessment, Recommendation, Submission } from './types'
+import * as api from './requests'
+import s from './Tutor.module.css'
+
+const labels = { dismiss: '收起提示', method: '学习方式' }
+
+const panels = [
+  { id: 'learn', label: '学一学', icon: BookOpen },
+  { id: 'practice', label: '练一练', icon: PenLine },
+  { id: 'chat', label: '问家教', icon: MessageSquare },
+  { id: 'review', label: '学习记录', icon: ChartNoAxesCombined },
+] as const
+const toolTitle: Record<Tool, string> = {
+  profile: '调整学习目标',
+  vault: 'Obsidian 学习库',
+  papers: '我的试卷',
+  map: '选择知识点',
+}
+
+export function TutorPage() {
+  const params = useSearchParams()
+  return (
+    <TutorWorkspace
+      key={params.get('dt_workspace') ?? params.get('workspace') ?? ''}
+      start={params.get('topic') ?? ''}
+      practice={params.get('practice') === '1'}
+    />
+  )
+}
+
+function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : '连接失败，请重试。'
+}
+
+function TutorWorkspace({ start, practice }: { start: string; practice: boolean }) {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [view, setView] = useState<View>(practice ? 'practice' : 'learn')
+  const [tool, setTool] = useState<Tool | null>(null)
+  const [qid, setQid] = useState<number | null>(null)
+  const [assessment, setAssessment] = useState<Assessment | null>(null)
+  const scroller = useRef<HTMLElement>(null)
+  const lock = useRef(false)
+  const initial = useRef(start)
+  const pending = useRef<{ key: string; file?: File | null; id: string } | null>(null)
+  const course = snapshot?.profile ? (snapshot as Course) : null
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function read() {
+      try {
+        const [result] = await Promise.all([
+          api.getCourse(initial.current, signal),
+          ensureLanguage('zh'),
+        ])
+        if (!signal.aborted) setSnapshot(result)
+      } catch (reason) {
+        if (signal.aborted) return
+        if (initial.current) {
+          const result = await api.getCourse('', signal)
+          if (!signal.aborted) setSnapshot(result)
+        }
+        if (!signal.aborted) setError(messageOf(reason))
+      }
+    }
+    void read()
+      .catch(reason => {
+        if (!signal.aborted) setError(messageOf(reason))
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  function requestId(key: string, file?: File | null) {
+    if (!pending.current || pending.current.key !== key || pending.current.file !== file) {
+      pending.current = { key, file, id: crypto.randomUUID() }
+    }
+    return pending.current.id
+  }
+
+  async function run(action: () => Promise<void>, propagate = false) {
+    if (lock.current) return false
+    lock.current = true
+    setBusy(true)
+    setNotice('')
+    setError('')
+    try {
+      await action()
+      return true
+    } catch (reason) {
+      setError(messageOf(reason))
+      if (propagate) throw reason
+      return false
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+
+  function openTool(next: Tool | null) {
+    setNotice('')
+    setError('')
+    setTool(next)
+  }
+
+  function switchView(next: View, topic = course?.current.name) {
+    setTool(null)
+    setView(next)
+    if (scroller.current) scroller.current.scrollTop = 0
+    const url = new URL(window.location.href)
+    if (topic) url.searchParams.set('topic', topic)
+    if (next === 'practice') url.searchParams.set('practice', '1')
+    else url.searchParams.delete('practice')
+    window.history.replaceState(null, '', url.toString())
+  }
+
+  function selectQuestion(id: number | null) {
+    pending.current = null
+    setQid(id)
+    setAssessment(null)
+  }
+
+  function pick(name: string, next: View = 'learn', id?: number) {
+    void run(async () => {
+      const state = await api.getCourse(name)
+      if (!state.profile) throw new Error('请先创建课程。')
+      const fresh = state as Course
+      if (id !== undefined && !fresh.questions.some(question => question.id === id)) {
+        throw new Error('题库已更新，当前知识点下没有这道题。')
+      }
+      setSnapshot(fresh)
+      selectQuestion(id ?? fresh.questions[0]?.id ?? null)
+      switchView(next, name)
+    })
+  }
+
+  function create(goal: string) {
+    void run(async () => {
+      const fresh = await api.createCourse(goal)
+      setSnapshot(fresh)
+      selectQuestion(fresh.questions[0]?.id ?? null)
+      switchView('learn', fresh.current.name)
+    })
+  }
+
+  function follow(item: Recommendation) {
+    pick(item.topic, 'practice', item.id)
+  }
+
+  async function refresh() {
+    setSnapshot(await api.getCourse(course?.current.name))
+  }
+
+  async function submit(answer: Submission) {
+    if (!course) return
+    const id = qid ?? course.questions[0]?.id
+    if (!id) return
+    const topic = course.current.name
+    const request = requestId(
+      JSON.stringify([topic, id, answer.solution, answer.use_ai]),
+      answer.image
+    )
+    await run(async () => {
+      const result = await api.submitAttempt(topic, id, answer, request)
+      setQid(id)
+      setAssessment(result)
+      pending.current = null
+      await refresh()
+    }, true)
+  }
+
+  async function send(message: string, ai: boolean) {
+    if (!course) return false
+    const topic = course.current.name
+    const request = requestId(JSON.stringify([topic, message, ai]))
+    return run(async () => {
+      await api.tutorChat(topic, message, ai, request)
+      await refresh()
+      pending.current = null
+    })
+  }
+
+  const alert = (error || notice) && (
+    <div className={error ? s.warning : s.success} role={error ? 'alert' : 'status'}>
+      <span>{error || notice}</span>
+      <button
+        type="button"
+        aria-label={labels.dismiss}
+        onClick={() => {
+          setError('')
+          setNotice('')
+        }}
+      >
+        <X size={16} />
+      </button>
+    </div>
+  )
+
+  const current = course?.current
+  const warning = course && syncWarning(course.vault)
+  return (
+    <FeaturePage scrollRef={scroller}>
+      <div className={s.tutor} lang="zh-CN">
+        {!tool && alert}
+        {loading ? (
+          <div className={s.loading} role="status">
+            <LoaderCircle className="animate-spin" size={22} />
+            {'正在打开学习地图…'}
+          </div>
+        ) : !snapshot ? (
+          <button className={s.primary} onClick={() => window.location.reload()}>
+            {'重新连接'}
+          </button>
+        ) : !course || !current ? (
+          <StartCourse state={snapshot} busy={busy} onCreate={create} />
+        ) : (
+          <>
+            <header className={s.courseHead}>
+              <div>
+                <h1>{course.profile.grade + '数学'}</h1>
+                <button
+                  type="button"
+                  className={s.goalLink}
+                  disabled={busy}
+                  onClick={() => openTool('profile')}
+                >
+                  <Settings2 size={14} />
+                  {course.profile.goal}
+                </button>
+              </div>
+              <div className={s.tools}>
+                <button
+                  type="button"
+                  className={s.secondary}
+                  disabled={busy}
+                  onClick={() => openTool('papers')}
+                >
+                  <FileUp size={15} />
+                  {'我的试卷'}
+                </button>
+                <button
+                  type="button"
+                  className={s.secondary}
+                  disabled={busy}
+                  onClick={() => openTool('vault')}
+                >
+                  <BookMarked size={15} />
+                  {'Obsidian'}
+                  <i data-warning={Boolean(warning)} />
+                </button>
+              </div>
+            </header>
+            {warning && (
+              <button type="button" className={s.warning} onClick={() => openTool('vault')}>
+                {warning}
+                <ArrowRight size={16} />
+              </button>
+            )}
+            <div className={s.grid}>
+              <aside className={s.desktopRail}>
+                <TopicRail
+                  key={current.chapter}
+                  state={course}
+                  busy={busy}
+                  onPick={name => pick(name)}
+                />
+              </aside>
+              <div className={s.work}>
+                <div className={s.topicHead}>
+                  <div>
+                    <button
+                      type="button"
+                      className={s.breadcrumb}
+                      disabled={busy}
+                      onClick={() => openTool('map')}
+                    >
+                      <ListTree size={15} />
+                      {current.book + ' / ' + current.chapter}
+                      <ChevronDown size={14} />
+                    </button>
+                    <h2>{current.name}</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className={s.score}
+                    onClick={() => switchView('review')}
+                    disabled={busy}
+                  >
+                    <strong>{percent(current.mastery)}</strong>
+                    <span>{'掌握度 · 已评 ' + current.attempts + ' 次'}</span>
+                  </button>
+                </div>
+                <div className={s.tabs} role="group" aria-label={labels.method}>
+                  {panels.map(({ id, label, icon: Icon }) => (
+                    <button
+                      type="button"
+                      key={id}
+                      aria-pressed={view === id}
+                      onClick={() => switchView(id)}
+                      disabled={busy}
+                    >
+                      <Icon size={16} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div hidden={view !== 'learn'}>
+                  {view === 'learn' && (
+                    <Lesson state={course} onView={switchView} onFollow={follow} />
+                  )}
+                </div>
+                <div hidden={view !== 'practice'}>
+                  <PracticePanel
+                    topic={current.name}
+                    questions={course.questions}
+                    activeId={qid}
+                    onSelect={selectQuestion}
+                    onSubmit={submit}
+                    assessment={assessment}
+                    submitting={busy}
+                    model={course.model}
+                    onFollow={follow}
+                    onUploadPaper={() => openTool('papers')}
+                  />
+                </div>
+                <div hidden={view !== 'chat'}>
+                  <Conversation
+                    key={current.name + course.model.name + course.model.host}
+                    state={course}
+                    busy={busy}
+                    onSend={send}
+                    onSave={(text, previous) =>
+                      run(async () => {
+                        await api.noteUpdate(current.name, text, previous)
+                        await refresh()
+                      })
+                    }
+                    onPick={name => pick(name, 'chat')}
+                    onVault={() => openTool('vault')}
+                  />
+                </div>
+                {view === 'review' && (
+                  <Review
+                    state={course}
+                    onTry={(name, id) => pick(name, 'practice', id)}
+                    onFollow={follow}
+                  />
+                )}
+              </div>
+            </div>
+            {tool && (
+              <StudyModal
+                title={toolTitle[tool]}
+                wide={tool === 'papers'}
+                busy={busy}
+                onClose={() => openTool(null)}
+              >
+                {alert}
+                {tool === 'map' && (
+                  <TopicRail state={course} busy={busy} onPick={name => pick(name)} />
+                )}
+                {tool === 'profile' && <GoalForm state={course} busy={busy} onCreate={create} />}
+                {tool === 'vault' && (
+                  <VaultTools
+                    state={course}
+                    busy={busy}
+                    onSync={read =>
+                      void run(async () => {
+                        const result = await api.syncVault(read)
+                        await refresh()
+                        setNotice(
+                          read
+                            ? '已读取 ' + result.imported + ' 个知识点的补充。'
+                            : '已检查学习库，请查看同步状态。'
+                        )
+                      })
+                    }
+                    onDownload={() => void run(api.downloadVault)}
+                  />
+                )}
+                {tool === 'papers' && (
+                  <PaperLibrary
+                    state={course}
+                    onSaved={() =>
+                      void run(async () => {
+                        await api.syncVault()
+                        await refresh()
+                      })
+                    }
+                    onPractice={(tags, id) => {
+                      const first = tags.find(tag => course.topics.some(t => t.name === tag))
+                      if (first) pick(first, 'practice', id)
+                      else
+                        setError('这道题不在当前年级的范围内。切换到高三总复习可以查看全部知识点。')
+                    }}
+                  />
+                )}
+              </StudyModal>
+            )}
+          </>
+        )}
+      </div>
+    </FeaturePage>
+  )
+}

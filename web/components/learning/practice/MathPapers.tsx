@@ -20,8 +20,14 @@ const action =
 
 type Draft = { file: File; year: string; name: string; questions: PreviewQuestion[] }
 
-export function MathPapers() {
-  const { t } = useTranslation()
+export function MathPapers({
+  onSaved,
+  onPractice,
+}: {
+  onSaved?: () => void
+  onPractice?: (tags: string[], questionId: number) => void
+} = {}) {
+  const { t } = useTranslation(undefined, { lng: onPractice ? 'zh' : undefined })
   const [papers, setPapers] = useState<MathPaper[]>([])
   const [topics, setTopics] = useState<string[]>([])
   const [selected, setSelected] = useState<number | null>(null)
@@ -111,6 +117,7 @@ export function MathPapers() {
       )
       if (selected !== result.id) setSaved([])
       await load(result.id)
+      onSaved?.()
     } catch (reason) {
       setError(String(reason))
     } finally {
@@ -273,9 +280,21 @@ export function MathPapers() {
       )}
       {questions.map(q => (
         <article key={q.number} className="rounded-xl border border-border bg-card p-4">
-          <h3 className="mb-2 text-sm font-medium">
-            {t('Question {{number}}', { number: q.number })} · {q.kind}
-          </h3>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">
+              {t('Question {{number}}', { number: q.number })} · {q.kind}
+            </h3>
+            {onPractice && 'id' in q && (
+              <button
+                type="button"
+                className="rounded-lg bg-teal-800 px-3 py-1.5 text-xs text-white"
+                onClick={() => onPractice(q.tags, q.id)}
+                disabled={busy}
+              >
+                {'练这道题'}
+              </button>
+            )}
+          </div>
           {/* These are authenticated local PNGs or unsaved preview bytes. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

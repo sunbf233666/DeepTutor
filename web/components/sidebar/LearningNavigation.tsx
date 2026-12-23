@@ -5,7 +5,7 @@ import { RecordGroups, RecordHeader, RecordTime, useRecordView } from './RecordL
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { ChevronDown, ChevronRight, ClipboardList, LayoutGrid, ListFilter, MessageCircle, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, ClipboardList, LayoutGrid, ListFilter, MessageCircle, Plus, Sigma } from 'lucide-react'
 import { learningSurface } from '@/components/learning/surfaces'
 import { allLearningActivity, fileLearningSessions, learningSessionKind, type LearningActivity, type LearningKind } from '@/lib/learning-dashboard'
 import { isNavigationTargetActive } from '@/lib/navigation'
@@ -51,7 +51,9 @@ function readOpen(): Record<string, boolean> {
 export function LearningNavigation({
   sessions,
   active = true,
+  showMathTutor = true,
 }: {
+  showMathTutor?: boolean
   sessions?: LearningSessions
   active?: boolean
 }) {
@@ -111,6 +113,7 @@ export function LearningNavigation({
         label={t('navigation.allLearning')}
         icon={LayoutGrid}
       />
+      {showMathTutor && <OverviewRow href="/learning/tutor" label="数学家教" icon={Sigma} />}
       <RecordHeader
         title={t('navigation.learningRecords')}
         count={rows.length}
