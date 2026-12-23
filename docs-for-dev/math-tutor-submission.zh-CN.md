@@ -4,15 +4,21 @@
 
 **实时 AI 答疑和解题诊断需要用户自行配置大模型 API。** 请在自己运行的 DeepTutor「数学家教」中点击「配置大模型 API」。离线页只展示指引，不收取密钥。作品未附带任何人的模型账户。
 
-## 先试一道题
+## 30 秒看懂同一种错法
+
+在首页点「试一试 · 公交发车双时间轴」，选择「载入错误步骤」并提交。把时间轴从第 3 班拖到第 9 班，观察为什么两种算法始终相差 14 分钟。点「订正公交题」，填入 `58` 并提交。点第 10 班，正确时刻应为 7:05。
+
+## 从错题到复习笔记
+
+以下路线从空白记录开始。如果已经试过公交题，可先下载自己的笔记，再按需清空离线体验记录。
 
 1. 保留“我是高二学生，想学等差数列”，点击「生成知识地图」。在「学一学」拖动项数或播放演示，观察第 1 项和第 6 项之间一共有多少个间隔。
 2. 到「练一练」点「载入错误步骤」并提交。首项 5、公差 3，算出 23 是多加了一次公差。只填答案时，页面会把错因标为推测。
-3. 点「练推荐题」。从第 3 项到第 8 项恰好跨过 5 个间隔，公差为 −3。在答案框输入 `-7` 并提交。然后「回原题订正」，选择 B（20）并提交。
+3. 点「练推荐题」，将同一个问题换成公交发车情境。第 3 班到第 7 班跨过 4 个间隔，每个间隔为 7 分钟。从第 3 班到第 9 班还要走 6 段。填入 `58` 并提交。拖动双时间轴，对比 6:58 和 7:12。点「回原题订正」，选择 B（20）并提交。
 4. 在空白记录下，这三次作答会让演示掌握度从待测变为 33%、50%、60%。点「计算方法」查看依据。百分比用于安排复习，不能代替考试成绩。
 5. 点「写总结并归档」，写下“从第 m 项走到第 n 项，要加 n−m 次公差”，保存后下载 Obsidian 笔记。将下载的 Markdown 文件放入自己的 Obsidian 仓库即可阅读。
 
-离线体验含 4 个互动知识点和 8 道原创练习。还可拖动椭圆上的点、观察导数与切线、比较函数的增减区间。记录保存在当前浏览器，部分浏览器会限制本地文件存储。换设备或清空体验记录前请先导出笔记。
+离线体验含 4 个互动知识点和 9 道练习。还可拖动椭圆上的点、观察导数与切线、比较函数的增减区间。记录保存在当前浏览器，部分浏览器会限制本地文件存储。换设备或清空体验记录前请先导出笔记。
 
 ## 完整版如何配置大模型 API
 
@@ -30,7 +36,7 @@
 ```powershell
 cd .\DeepTutor
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements/modules/web.txt -r requirements/modules/questions.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements/modules/web.txt -r requirements/modules/questions.txt -r requirements/modules/calendar.txt
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 npm.cmd --prefix web ci --legacy-peer-deps
 .\.venv\Scripts\python.exe -X utf8 scripts/prepare_math_tutor_demo.py
@@ -55,6 +61,7 @@ npm.cmd --prefix web ci --legacy-peer-deps
 ## 包内内容和范围
 
 - `打开体验.html` 为独立单页，源码也在 `DeepTutor/examples/math-tutor-opc/index.html`。`作品介绍.txt` 为产品简介。
+- `小浣熊创作过程.md` 记录公交题的设计、验算与实现。参赛版另附商汤小浣熊导出的报告原图。
 - `DeepTutor/` 为前后端源码、脚本和相关测试。完整数学家教覆盖 141 个知识点、155 道原创练习和 51 套互动实验。高一、高二、高三总复习按课程范围分别展示 74、54、141 个知识点。
 - `教材资源/家教演示样卷/` 只含原创样卷和示例解答。个人学习记录、真实教材和高考原卷不随包分发。付费订阅与公司内容审核后台仍属后续规划。
 - 项目以 [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) 为基础。参见 `来源与修改说明.md`、`DeepTutor/LICENSE` 和 `DeepTutor/THIRD_PARTY_NOTICES.md`。`manifest.json` 记录源码版本及随包文件的 SHA-256。

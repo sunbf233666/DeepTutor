@@ -1,10 +1,11 @@
 """Build a local competition ZIP from a pinned Git snapshot, never a worktree copy.
 
     python scripts/package_math_tutor_opc.py --check
-    python scripts/package_math_tutor_opc.py --output-dir ../参赛材料 [--author 姓名]
+    python scripts/package_math_tutor_opc.py --output-dir ../参赛材料 [--author 姓名] [--raccoon-report 报告.png]
 
 Use a full clone and the project's Python environment (Pillow and ReportLab).
-The same commit, dependencies, system fonts and Python produce the same ZIP.
+An optional reviewed PNG export can be included as evidence of the lesson design.
+The same inputs, dependencies, system fonts and Python produce the same ZIP.
 No account information or remote configuration is used or included.
 """
 
@@ -32,7 +33,10 @@ GENERATOR = "scripts/prepare_math_tutor_demo.py"
 # Only run this reviewed version of the deterministic, sample-only generator.
 GENERATOR_SHA256 = "aeacb07b9642ab8a7340da0427c8459cfd7781ceb516aa03497f2035b8877d7a"
 SAMPLES = "教材资源/家教演示样卷/"
+REPORT_NAME = "小浣熊创作记录/公交时刻表里的等差数列.png"
+REPORT_SHA256 = "186b25de8cc8bc5598a7b5e19eb338c03dc2ff9807bc867352aa57e674c02c5a"
 COVERS = {
+    "docs-for-dev/math-tutor-creation.zh-CN.md": "小浣熊创作过程.md",
     "examples/math-tutor-opc/index.html": "打开体验.html",
     "docs-for-dev/math-tutor-submission.zh-CN.md": "请先阅读.md",
     "docs-for-dev/math-tutor-description.zh-CN.txt": "作品介绍.txt",
@@ -96,6 +100,7 @@ TUTOR = {
     "web/app/(workspace)/learning/tutor/page.tsx",
     "web/components/learning/practice/MathPapers.tsx",
     "web/tests/tutor-model-requests.spec.ts",
+    "web/tests/math-tutor-opc.test.mjs",
     "tests/api/test_math_papers.py",
     "tests/services/model_selection/test_launcher.py",
     "tests/unit/test_math_tutor.py",
@@ -430,12 +435,31 @@ def _archive(
             raise PackageError("压缩包回读校验失败。")
 
 
-def package(root: Path, output_dir: Path, *, author: str = "", check: bool = False) -> Path | None:
+def _reviewed_report(path: Path) -> bytes:
+    """Accept only the exact original export, including its AIGC attribution."""
+    if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".png":
+        raise PackageError("创作记录必须是已审核的 PNG 原图，不能使用链接文件。")
+    with path.open("rb") as stream:
+        data = stream.read(FILE_LIMIT + 1)
+    if len(data) > FILE_LIMIT or sha256(data).hexdigest() != REPORT_SHA256:
+        raise PackageError("创作记录与已审核的 PNG 原图不同，请勿使用个人截图或其他文件。")
+    return data
+
+
+def package(
+    root: Path,
+    output_dir: Path,
+    *,
+    author: str = "",
+    check: bool = False,
+    raccoon_report: Path | None = None,
+) -> Path | None:
     root = root.resolve(strict=True)
     output_dir = output_dir.resolve()
     name = _name(author)
     if output_dir.is_relative_to(root):
         raise PackageError("请将输出目录设在源码仓库之外。")
+    report = _reviewed_report(raccoon_report) if raccoon_report is not None else None
     commit = _git(root, "rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
     files, selected, changes, missing = _sources(root, commit, check)
     if not check:
@@ -446,6 +470,8 @@ def package(root: Path, output_dir: Path, *, author: str = "", check: bool = Fal
         payload = {"DeepTutor/" + key: value for key, value in files.items()}
         payload.update({dest: files[src] for src, dest in COVERS.items() if src in files})
         payload.update(_samples(files[GENERATOR], work))
+        if report is not None:
+            payload[REPORT_NAME] = report
         payload["来源与修改说明.md"] = _provenance(commit, changes)
         archive = work / name
         _archive(archive, commit, payload, selected, changes)
@@ -482,13 +508,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--author", default="", help="可选，仅用于文件名。")
     parser.add_argument(
+        "--raccoon-report", type=Path, help="可选，附上经过校验的商汤小浣熊报告 PNG 原图。"
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="试打包并回读校验，不保留 ZIP。部分文件尚未提交时列出缺件。",
     )
     args = parser.parse_args(argv)
     try:
-        package(ROOT, args.output_dir, author=args.author, check=args.check)
+        package(
+            ROOT,
+            args.output_dir,
+            author=args.author,
+            check=args.check,
+            raccoon_report=args.raccoon_report,
+        )
     except (PackageError, OSError, UnicodeError) as exc:
         print(f"打包失败　{exc}", file=sys.stderr)
         return 1

@@ -97,6 +97,30 @@ small,.fine{font-size:12px;color:var(--muted);line-height:1.65}
 .samples strong{display:block;font-size:14px}
 .samples .mini{width:27%;min-width:42px;max-width:60px;color:var(--accent)}
 .samples .icon{margin-left:auto;color:var(--accent)}
+.bus-feature{display:flex;align-items:center;width:100%;margin-top:15px;padding:11px 14px;border-radius:13px;gap:12px;background:linear-gradient(105deg,#fff2de,#fff8ef);border:1px solid #f0d7bb;color:#7e421e}
+.bus-feature:hover{background:#ffefda;color:#713408;border-color:#dfab7c}
+.bus-feature>span{flex:1;display:flex;flex-wrap:wrap;gap:3px 13px;align-items:center}
+.bus-feature strong{font-size:14px}
+.bus-feature small{color:#825841}
+.bus-mark{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--bronze)}
+.bus-lab{display:grid;gap:9px;background:#f2f7f2;border:1px solid #d7e8dc;border-radius:15px;padding:15px 18px}
+.bus-lab .row{gap:5px}
+.bus-lab h3{color:var(--accent);font-size:16px}
+.bus-lab .trace{display:flex;gap:5px 11px;justify-content:space-between;flex-wrap:wrap;font-weight:560;color:var(--accent);font-size:14px}
+.bus-lab .trace.off{color:var(--bronze)}
+.bus-lab .trace b{font-weight:650;letter-spacing:.01em}
+.bus-lab .track-art{display:block;width:100%;max-width:560px;margin:0 auto;overflow:hidden}
+.bus-lab .dial{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center}
+.bus-lab .dial>label{font-size:13px;color:var(--muted)}
+.bus-lab .dial>output{color:var(--accent);font-size:14px;font-weight:650;min-width:54px;text-align:right}
+.bus-lab .stops{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.bus-lab .stops button{font-size:12px;line-height:1.5;padding:5px;flex:1;display:grid;text-align:center;white-space:nowrap;border-radius:9px;color:var(--muted);border:1px solid transparent}
+.bus-lab .stops button:hover{border-color:var(--accent)}
+.bus-lab .stops button[aria-pressed="true"]{color:var(--accent);background:#fff;border-color:#a8cdb8}
+.bus-lab .stops time{font-size:13px;font-weight:630;color:var(--accent)}
+.bus-lab .explain{font-size:13px;padding-top:8px;border-top:1px solid #d7e8dc}
+.bus-lab figcaption{font-size:12px;color:var(--muted)}
+.bus-lab .time-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;width:100%;max-width:560px;margin:10px auto 0}
 .footnote{display:flex;gap:7px;justify-content:center;align-items:center;text-align:center;font-size:12px;color:var(--muted);margin-top:19px}
 .alert{color:var(--bronze);font-size:13px;background:var(--warm);border-radius:9px;padding:9px 12px;margin-top:10px}
 .alert:empty{display:none}
@@ -299,6 +323,17 @@ dialog::backdrop{background:#12362f73;backdrop-filter:blur(4px)}
   .samples .mini{width:47px;min-width:0}
   .samples button small{display:none}
   .samples strong{font-size:12px}
+  .bus-feature{padding:9px 10px;gap:8px;margin-top:10px}
+  .bus-feature strong{font-size:13px}
+  .bus-feature small{font-size:11px}
+  .bus-lab{padding:12px 10px;gap:6px;margin:0 -5px}
+  .bus-lab h3{font-size:14px}
+  .bus-lab .trace{font-size:12px}
+  .bus-lab .stops button{padding:4px 2px;font-size:11px}
+  .bus-lab .stops time{font-size:12px}
+  .bus-lab .dial{gap:6px}
+  .bus-lab .dial>label{font-size:12px}
+  .bus-lab .dial>output{min-width:46px;font-size:12px}
   .api-panel{margin:12px 6px 0;align-items:flex-start;flex-wrap:wrap;gap:6px 10px;padding:12px 13px}
   .api-panel>.icon{display:none}
   .api-panel .body{flex-basis:100%}
@@ -372,6 +407,7 @@ dialog::backdrop{background:#12362f73;backdrop-filter:blur(4px)}
 <script>
 'use strict';
 const icons = {
+  bus:'M4 16V6q0-3 8-3t8 3v10q0 3-3 3H7q-3 0-3-3Zm0-4h16M4 6h16M8 15h.3m7.4 0h.3M7 19v2m10-2v2',
   arrow:'M4 12h16m-6-6 6 6-6 6', down:'m6 9 6 6 6-6',
   check:'m4 13 5 5L20 6', close:'M6 6l12 12M6 18 18 6',
   book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14',
@@ -446,7 +482,15 @@ const topics={
        worked:'d = (−1 − 14) ÷ (8 − 3) = −3\na₁₀ = −1 + 2 × (−3) = −7\n答案：−7',
        cue:'先用项的差除以项号的差，得到公差。从第 8 项到第 10 项，还要走几步？',
        error:'又把起点当成了一步',detail:'从第 8 项到第 10 项只跨过两个间隔。多走一步得到的是第 11 项。',
-       solution:['第 3 项到第 8 项有 5 个间隔，d = (−1 − 14) ÷ 5 = −3。','再前进 2 步，a₁₀ = −1 + 2 × (−3) = −7。'],why:'回到最初的第 6 项，确认公差为正时也能数清间隔。'}
+       solution:['第 3 项到第 8 项有 5 个间隔，d = (−1 − 14) ÷ 5 = −3。','再前进 2 步，a₁₀ = −1 + 2 × (−3) = −7。'],why:'回到最初的第 6 项，确认公差为正时也能数清间隔。'},
+      {name:'公交发车 · 从第 3 班算起',bus:true,tag:'等间隔发车',
+       text:'某公交线路等间隔发车。第 3 班在 6:16 发车，第 7 班在 6:44 发车。仅以 6:00 为计时参照，第 9 班发车比 6:00 晚多少分钟？（填整数）',key:'58',value:58,
+       sample:'发车间隔 d = (44 − 16) ÷ (7 − 3) = 7 分钟。\n以第 3 班的 16 分钟为起点，算出 9 − 1 = 8 个间隔。\n16 + 8 × 7 = 72\n答案：72',
+       worked:'d = (44 − 16) ÷ (7 − 3) = 7 分钟。\n16 + (9 − 3) × 7 = 58\n答案：58',
+       cue:'第 3 班到第 9 班，一共跨过了几段相同的发车间隔？',
+       error:'起点错位，多算了两个间隔',detail:'16 分钟对应第 3 班。用 9 − 1 计算间隔，就把第 1 班到第 3 班的两段也加了进去，多算 14 分钟。',
+       solution:['第 3 班到第 7 班有 4 段，d = (44 − 16) ÷ (7 − 3) = 7 分钟。','第 3 班到第 9 班有 6 段，16 + (9 − 3) × 7 = 58 分钟，所以第 9 班在 6:58 发车。'],
+       why:'把公交班次换回数列项号，再检查一次起点和间隔数。'}
     ]
   },
   ellipse:{
@@ -524,6 +568,10 @@ const topics={
 const $ = id => document.getElementById(id);
 const esc = value => String(value).replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const topicKeys = Object.keys(topics);
+const questionCount=topicKeys.reduce((sum,key)=>sum+topics[key].questions.length,0);
+const busIndex=topics.seq.questions.findIndex(q=>q.bus);
+const busCredit='公交题与双时间轴方案由商汤小浣熊辅助设计，经核验。';
+const validQuestion=(key,i)=>topicKeys.includes(key)&&Number.isInteger(i)&&i>=0&&i<topics[key].questions.length;
 const grades = ['高一','高二','高三'];
 const gradeIn = value => {
   const match = value.normalize('NFKC').match(/高(?:中)?\s*([一二三123])/);
@@ -536,18 +584,19 @@ function matchTopic(goal) {
 }
 const baseOrder=grade=>grade==='高一'?['mono','seq','ellipse','derivative']:grade==='高三'?['derivative','ellipse','seq','mono']:['seq','ellipse','derivative','mono'];
 const startingKey=(grade,goal)=>matchTopic(goal)||baseOrder(grade)[0];
-const initial=()=>({grade:'高二',goal:'我是高二学生，想学等差数列',key:'seq',attempts:[],notes:{},started:false});
+const initial=()=>({grade:'高二',goal:'我是高二学生，想学等差数列',key:'seq',attempts:[],notes:{},started:false,session:Date.now()});
 const storageKey='deeptutor-math-opc-v1';
 let persistent=true;
 function loadState() {
   try {
     const data=JSON.parse(localStorage.getItem(storageKey));
     if (data&&grades.includes(data.grade)&&typeof data.goal==='string'&&topicKeys.includes(data.key)&&Array.isArray(data.attempts)&&data.notes&&
-        data.attempts.every(a=>topicKeys.includes(a.key)&&[0,1].includes(a.index)&&Number.isFinite(a.after))) return data;
+        data.attempts.every(a=>validQuestion(a.key,a.index)&&Number.isFinite(a.after))) return data;
   } catch { persistent=false; }
   return initial();
 }
 let state=loadState(), grade=state.grade, goal=state.goal;
+state.session??=Date.now();
 let view='home', index=0, result=null, timer, toastTimer;
 let workDrafts={}, noteDrafts={}, labValues={}, vertical=false;
 const topic=()=>topics[state.key];
@@ -565,7 +614,7 @@ function unanswered(key=state.key) {
   const pending=choices.findIndex((_,i)=>needsWork(key,i));
   if(pending>=0)return pending;
   const fresh=choices.findIndex((_,i)=>!recent(key,i));
-  return fresh>=0?fresh:1-attemptsFor(key).at(-1).index;
+  return fresh>=0?fresh:(attemptsFor(key).at(-1).index+1)%choices.length;
 }
 const timeLabel=stamp=>new Date(stamp).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
 const localDay=()=>new Date().toLocaleDateString('sv-SE');
@@ -637,13 +686,16 @@ function home() {
         <button class="button big primary" type="submit">生成知识地图 ${icon('arrow')}</button>
       </div>
       <div class="samples" id="samples">${sampleButtons(samples)}</div>
+      <button class="bus-feature" type="button" data-action="bus">
+        ${icon('bus',23)}<span><strong>试一试 · 公交发车双时间轴</strong><small>${busCredit}</small></span>${icon('arrow',18)}
+      </button>
       <p class="alert" id="goal-alert" role="alert"></p>
     </form>
     <div class="api-panel">${icon('config',23)}<div class="body">
       <strong>离线体验无需密钥</strong>
       <p>实时 AI 诊断和答疑请在完整版「数学家教」中配置自己的大模型 API，再选择家教模型。</p>
     </div><button class="button" data-action="api">配置大模型 API ${icon('arrow',15)}</button></div>
-    <div class="footnote">${icon('lock',14)}<span>离线规则示例 · 4 个知识点 · 8 道练习 · 此页不收取密钥</span></div>
+    <div class="footnote">${icon('lock',14)}<span>离线规则示例 · 4 个知识点 · ${questionCount} 道练习 · 此页不收取密钥</span></div>
     ${state.started?`<div class="group helpstrip"><button class="link" data-action="resume">继续学习 · ${topic().title} ${icon('arrow',15)}</button><span>　</span><button class="link" data-action="reset">清空体验记录</button></div>`:''}
   </section>`;
 }
@@ -687,7 +739,7 @@ function mapContent() {
     }).join('')}</nav>
     ${weakKey?`<button class="noteline" data-action="practice" data-key="${weakKey}" data-index="${unanswered(weakKey)}"><strong class="amber">薄弱点加练</strong><br>${topics[weakKey].title} · ${percentage(mastery(weakKey))} →</button>`:''}
     <div class="map-bottom">
-      <button class="link" data-action="paper">${icon('paper',16)}体验样卷 · 8 题</button>
+      <button class="link" data-action="paper">${icon('paper',16)}体验样卷 · ${questionCount} 题</button>
       <button class="link" data-action="progress">${icon('graph',16)}掌握度怎么算？</button>
       <button class="link" data-action="home">${icon('pen',16)}修改学习目标</button>
     </div>`;
@@ -734,7 +786,31 @@ function workspace() {
     ${apiLink()}<button class="link" data-action="reset">清空体验记录</button></footer>
   </div>`;
 }
-function navigate(target,key=state.key,i=unanswered(key),feedback=null) {
+function snapshot() {
+  return {session:state.session,view,key:state.key,index,entry:result?state.attempts.indexOf(result):-1,trip:Number($('bus-n')?.value||9)};
+}
+function rememberPage(replace=false,persist=true){
+  const page=snapshot();
+  if(view!=='home'){
+    state.resume=page;
+    if(persist)save();
+  }
+  try{
+    const prior=history.state;
+    const same=prior?.session===page.session&&prior.view===page.view&&prior.key===page.key&&prior.index===page.index&&prior.entry===page.entry;
+    if(replace||same)history.replaceState(page,'');
+    else history.pushState(page,'');
+  }catch{/* Some local-file viewers disable browser history. */}
+}
+function restorePage(page,fallback='home',replace=true) {
+  if(!page||page.session!==state.session||!validQuestion(page.key,page.index)||!['home','learn','practice','review','notes'].includes(page.view)){
+    navigate(fallback,state.key,unanswered(),null,replace);return;
+  }
+  const entry=page.view==='practice'&&Number.isInteger(page.entry)?state.attempts[page.entry]:null;
+  const feedback=entry?.key===page.key&&entry.index===page.index?entry:null;
+  navigate(page.view,page.key,page.index,feedback,replace,page.trip);
+}
+function navigate(target,key=state.key,i=unanswered(key),feedback=null,replace=false,trip=9) {
   stopLab();
   closeModal();
   state.key=key;
@@ -742,25 +818,26 @@ function navigate(target,key=state.key,i=unanswered(key),feedback=null) {
   result=feedback;
   view=target;
   if(view==='home'){goal=state.goal;grade=state.grade;}
-  else save();
   header();
   $('app').innerHTML=view==='home'?home():workspace();
   if(view==='learn')drawLab();
+  if($('bus-n'))drawBus(Number.isInteger(trip)&&trip>=1&&trip<=10?trip:9);
+  rememberPage(replace);
   window.scrollTo(0,0);
   const head=$('app').querySelector('h1');
   if(head)head.focus({preventScroll:true});
 }
 function paper() {
-  modal('高中数学 · 体验样卷',`<p>8 道内置练习，按知识点和题型关联。任选一道开始作答。</p>
+  modal('高中数学 · 体验样卷',`<p>${questionCount} 道内置练习，按知识点和题型关联。任选一道开始作答。</p>
     <div>${order().map(key=>topics[key].questions.map((q,i)=>{
       const a=recent(key,i);
       return `<button class="paper-line" data-action="practice" data-key="${key}" data-index="${i}">
         <span><strong>${q.name}</strong><span class="group"><span class="pill">${topics[key].title}</span>
-        <small>${topics[key].tag} · ${q.options?'选择题':'填空题'}</small></span></span>
+        <small>${q.tag||topics[key].tag} · ${q.options?'选择题':'填空题'}</small></span></span>
         <span class="inline">${a?`<small class="${a.correct?'accent':'amber'}">${a.correct?'已答对':'待订正'}</small>`:icon('arrow')}</span>
       </button>`;
     }).join('')).join('')}</div>
-    <div class="tip">${icon('info')}<span>导入自己的 PDF 试卷、自动拆题和分类，请使用 DeepTutor 源码版并配置解析服务。</span></div>`);
+    <div class="tip">${icon('info')}<span>导入自己的试卷，请在 DeepTutor 源码版「我的试卷」中添加带文字层的 PDF。本地拆题与知识点分类无需大模型 API。</span></div>`);
 }
 function progress(){
   modal('掌握度怎么算？',`<p>每个知识点独立累计。首次作答前显示「待测」，练习后按结果更新，用来选择下一道练习。</p>
@@ -930,15 +1007,16 @@ function practice() {
   const q=question(),draft=workDrafts[qid()]||'';
   const choice=extract(q,draft)?.choice;
   return `<form class="practice" id="answer-form">
-    <div class="row"><div class="group"><span class="pill">${q.options?'单选题':'填空题'} · ${index+1} / 2</span><small>${topic().tag}</small>
+    <div class="row"><div class="group"><span class="pill">${q.options?'单选题':'填空题'} · ${index+1} / ${topic().questions.length}</span><small>${q.tag||topic().tag}</small>
       ${needsWork()?'<span class="pill warn">待订正</span>':''}</div>
       <button type="button" class="link" data-action="paper">${icon('paper',15)}换一题</button></div>
+    ${q.bus?`<p class="bus-mark spacer">${icon('bus')}公交发车 · 提交后解锁双时间轴</p>`:''}
     <h2 class="problem">${q.text}</h2>
     ${q.options?`<fieldset class="choices ${state.key!=='seq'?'coords':''}"><legend class="visually-hidden">请选择一项</legend>
       ${q.options.map((option,i)=>`<label><input type="radio" name="choice" value="${letters[i]}" ${choice===letters[i]?'checked':''}><b>${letters[i]}</b><span>${option}</span></label>`).join('')}</fieldset>`:''}
     <div class="row answer-head"><label for="answer">你的解题过程和答案</label>
       <button type="button" class="link" data-action="sample-wrong">${icon('pen',15)}载入错误步骤</button></div>
-    <textarea id="answer" name="answer" rows="5" maxlength="2400" spellcheck="false" placeholder="${q.options?'点选上方选项，也可以写下你的推理。最后一行写「答案：选项字母」。':'写下思路，最后一行写「答案：数值」。也可以只填数字。'}">${esc(draft)}</textarea>
+    <textarea id="answer" name="answer" rows="5" maxlength="2400" spellcheck="false" placeholder="${q.bus?'请填相对 6:00 晚的分钟数。可以只填整数，或写下推理，在最后一行写「答案：整数」。':q.options?'点选上方选项，也可以写下你的推理。最后一行写「答案：选项字母」。':'写下思路，最后一行写「答案：数值」。也可以只填数字。'}">${esc(draft)}</textarea>
     <p id="answer-alert" class="alert" role="alert"></p>
     <div class="row answer-actions"><div class="group">
       <button type="button" class="link" data-action="hint">${icon('light')}给我提示</button>
@@ -957,6 +1035,11 @@ function extract(q,work) {
     return {value:token,choice:token,label:token+' · '+option};
   }
   if(q.value==null)return null;
+  if(q.bus){
+    token=token.replace(/\s*分钟$/,'').trim();
+    if(/^(?:16\s*\+|[at]9\s*=)/i.test(token)&&token.includes('='))token=token.split('=').at(-1).trim();
+    if(!/^[+-]?\d+$/.test(token))return null;
+  }
   if (/^(?:[a-zA-Z]\d+|[fg]['′]\(1\)|[mb])\s*=/.test(token.toLowerCase()))token=token.split('=').at(-1).trim();
   if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:\s*\/\s*[+-]?\d+(?:\.\d+)?)?$/.test(token))return null;
   const [n,d=1]=token.split('/').map(Number), value=n/d;
@@ -983,6 +1066,7 @@ function pickChoice(letter) {
 const errorPatterns={
   'seq-0':/5\+6\*3|5\+3\*6|加6次公差|跨过6个间隔/,
   'seq-1':/-1\+3\*\(?-3\)?|-1-3\*3/,
+  'seq-2':/9-1=8|16\+(?:8|\(9-1\))\*7|16\+7\*(?:8|\(9-1\))/,
   'ellipse-0':/焦点在x轴|焦点沿x轴|长轴沿x轴|焦点为\([±+-]?4,0\)/,
   'ellipse-1':/b=a-c|b=13-5/,
   'derivative-0':/^f[′']\(x\)=4\(3x-1\)\^?3$|^f[′']\(1\)=4\*2\^?3=32$/,
@@ -1008,7 +1092,7 @@ function explain(q,work,parsed) {
 function gradeWork() {
   const q=question(),work=$('answer').value.trim(), parsed=extract(q,work);
   if(!parsed) {
-    $('answer-alert').textContent=q.options?'请点选一个选项，或在最后一行写「答案：选项字母」。本次未计分。':'请在最后一行写「答案：数值」，支持负数、小数和分数。本次未计分。';
+    $('answer-alert').textContent=q.bus?'请把时刻换算成比 6:00 晚的分钟数，在最后一行填一个整数。本次未计分。':q.options?'请点选一个选项，或在最后一行写「答案：选项字母」。本次未计分。':'请在最后一行写「答案：数值」，支持负数、小数和分数。本次未计分。';
     $('answer').focus();return;
   }
   const feedback=explain(q,work,parsed),before=mastery(),weight=2+Math.min(attemptsFor().length,3);
@@ -1019,11 +1103,81 @@ function gradeWork() {
   delete workDrafts[qid()];
   navigate('practice',state.key,index,entry);
 }
+// Both lanes use the same clock. Only the reference trip differs.
+const busTime=minutes=>`${6+Math.floor(minutes/60)}:${String(minutes%60).padStart(2,'0')}`;
+const busMinutes=(n,origin=3)=>16+(n-origin)*7;
+const busStops=[1,3,7,9,10];
+const busNote='我会先找已知时刻对应的班次。16 分钟对应第 3 班，从第 3 班到第 9 班要加 6 次发车间隔。若用 9 − 1，就会多算两段，共 14 分钟。';
+function busLab() {
+  return `<figure class="bus-lab">
+    <div class="row"><h3 class="inline">${icon('bus',18)}双时间轴 · 起点错在哪？</h3><span class="pill warn">相差 14 分钟</span></div>
+    <p class="fine">${topics.seq.questions[busIndex].cue}</p>
+    <div id="bus-traces"></div>
+    <div class="dial">
+      <label for="bus-n">拖动班次</label>
+      <input id="bus-n" type="range" min="1" max="10" step="1" value="9">
+      <output for="bus-n" id="bus-which">第 9 班</output>
+    </div>
+    <div class="stops" role="group" aria-label="跳转到指定班次">
+      ${busStops.map(n=>`<button type="button" data-action="bus-stop" data-stop="${n}">第 ${n} 班<time>${busTime(busMinutes(n))}</time></button>`).join('')}
+    </div>
+    <p class="explain" id="bus-explain"></p>
+    <figcaption>${busCredit}</figcaption>
+  </figure>`;
+}
+function drawBus(n) {
+  if(!$('bus-n')||!Number.isInteger(n)||n<1||n>10)return;
+  const correct=busMinutes(n), wrong=busMinutes(n,1);
+  const sx=m=>16+6*m;
+  const x=sx(correct), shifted=sx(wrong);
+  const lane=(origin,y,color)=>{
+    const start=sx(busMinutes(1,origin)),end=sx(busMinutes(10,origin));
+    let line=path(`M${start} ${y}H${end}`,color,2.5,'opacity=".23"');
+    line+=path(`M${start} ${y}H${sx(busMinutes(n,origin))}`,color,3.5);
+    for(let i=1;i<=10;i++){
+      const cx=sx(busMinutes(i,origin));
+      line+=point(cx,y,i<=n?color:origin===3?'#9bbfb1':'#e8b894',i===n?9:5);
+    }
+    return line;
+  };
+  const labels=[0,20,40,60,80];
+  const guides=labels.map(m=>path(`M${sx(m)} 6V100`,shade,1,'stroke-dasharray="4 5" opacity=".55"')).join('');
+  const bracket=path(`M${x} 29V53H${x+11} M${shifted-11} 53H${shifted}V77`,orange,1.7)
+    +label(x+42,59,'+14 分','#a44718',18);
+  $('bus-traces').innerHTML=`<div class="trace"><span>正确　16 + (${n} − 3) × 7</span><b>${correct} 分钟 · ${busTime(correct)}</b></div>
+    <div class="time-labels spacer" aria-hidden="true">${labels.map(m=>`<span>${busTime(m)}</span>`).join('')}</div>
+    <svg class="track-art" viewBox="0 0 512 106" role="img" aria-label="第 ${n} 班正确时间 ${busTime(correct)}，错位算法算出 ${busTime(wrong)}，相差 14 分钟">
+      ${guides}${lane(3,19,green)}${lane(1,87,orange)}${bracket}
+    </svg>
+    <div class="trace off"><span>错位　16 + (${n} − 1) × 7</span><b>${wrong} 分钟 · ${busTime(wrong)}</b></div>`;
+  $('bus-n').value=n;
+  $('bus-which').textContent=`第 ${n} 班`;
+  $('bus-n').setAttribute('aria-valuetext',`第 ${n} 班，${busTime(correct)} 发车`);
+  document.querySelectorAll('[data-stop]').forEach(btn=>btn.setAttribute('aria-pressed',Number(btn.dataset.stop)===n));
+  const move=n===3?'第 3 班就是起点，不用加间隔。':`从第 3 班${n<3?'往前推':'往后推'} ${Math.abs(n-3)} 段，到第 ${n} 班。`;
+  $('bus-explain').textContent=move+'橙线把 6:16 当作第 1 班，每一班都晚了 2 × 7 = 14 分钟。';
+}
+function followUp(a) {
+  const options=topic().questions;
+  const pending=options.findIndex((_,i)=>i!==index&&needsWork(state.key,i));
+  if(state.key==='seq') {
+    if(!a.correct&&index===0)return busIndex;
+    if(index===busIndex&&!a.correct)return busIndex;
+    if(index===busIndex&&needsWork('seq',0))return 0;
+  }
+  if(pending>=0)return pending;
+  const fresh=options.findIndex((_,i)=>i!==index&&!recent(state.key,i));
+  return fresh>=0?fresh:(index+1)%options.length;
+}
 function diagnosis(a) {
-  const q=question(),other=1-index,follow=topic().questions[other],open=needsWork(state.key,other);
-  const nextLabel=open?'回原题订正':a.correct?'换一题再练':'练推荐题';
+  const q=question(),other=followUp(a),follow=topic().questions[other],open=needsWork(state.key,other);
+  const retry=other===index;
+  const nextLabel=retry?'订正公交题':open?'回原题订正':a.correct?'换一题再练':'练推荐题';
   const heading=open?'还有一道同知识点错题':a.correct?'同一知识点，再试一种问法':'薄弱点推荐 · '+topic().tag;
-  const showNotes=a.correct&&!open&&recent(state.key,other)?.correct;
+  const pairDone=state.key==='seq'&&[0,busIndex].includes(index)&&recent('seq',0)?.correct&&recent('seq',busIndex)?.correct;
+  const showNotes=a.correct&&(pairDone||topic().questions.every((_,i)=>recent(state.key,i)?.correct));
+  const nextHint=follow.bus?'把数列换成公交发车，试试从第 3 班开始数间隔。提交后可拖动双时间轴。':
+    state.key==='seq'&&other===1?'根据两项反推公差，再从已知项数到目标项。':q.why;
   return `<section class="diagnosis">
     <div class="why ${a.correct?'':'warn'}">
       <div class="row"><h2>${esc(a.title)}</h2><span class="pill ${a.correct?'':'warn'}">${a.correct?'答对':'待订正'}</span></div>
@@ -1036,13 +1190,16 @@ function diagnosis(a) {
       <button class="link" data-action="progress">计算方法</button></div>
     <div class="row"><h3>参考步骤</h3><span class="pill">答案　${esc(extract(q,q.worked).label)}</span></div>
     ${solution(q)}
+    ${q.bus?busLab():''}
     <div class="recommend">
-      ${showNotes?`<h3>这组练习已完成</h3><p>用自己的话记下最容易出错的那一步，下次复习就从这里开始。</p>`:
-      `<h3 class="accent">${heading}</h3><p><strong>${follow.name}</strong> · ${open?'回到上一道错题，独立完成订正。':q.why}</p>`}
+      ${showNotes?`<h3>${pairDone?'原题和公交迁移题都已答对':'这组练习已完成'}</h3><p>用自己的话记下最容易出错的那一步，下次复习就从这里开始。</p>`:
+      retry?`<h3 class="accent">再试一次公交题</h3><p>对照两条时间轴，把已知的 16 分钟和对应班次放在一起，再写出你的计算。</p>`:
+      `<h3 class="accent">${heading}</h3><p><strong>${follow.name}</strong> · ${open?'回到上一道错题，独立完成订正。':nextHint}</p>`}
       <div class="group">
         ${showNotes?`<button class="button primary" data-action="notes">${icon('notes')}写总结并归档</button>`:
         `<button class="button primary" data-action="practice" data-index="${other}">${nextLabel} ${icon('arrow')}</button>`}
-        ${a.correct?'':`<button class="button" data-action="practice" data-index="${index}">订正本题</button>`}
+        ${a.correct||retry?'':`<button class="button" data-action="practice" data-index="${index}">订正本题</button>`}
+        ${pairDone&&!recent('seq',1)?.correct?`<button class="button" data-action="practice" data-index="1">再练第 2 题</button>`:''}
         <button class="button" data-action="review">回看练习</button>
         <button class="link" data-action="learn">再看实验</button>
       </div>
@@ -1069,6 +1226,7 @@ function review() {
           <blockquote class="quote">${esc(a.work)}</blockquote>
           <p>${esc(a.detail)}</p>${solution(q)}
           <div class="group"><button class="button soft" data-action="practice" data-index="${a.index}">${needsWork(state.key,a.index)?'去订正':'再做一次'}</button>
+          ${q.bus?`<button class="link" data-action="replay-bus">${icon('replay',15)}回看双时间轴</button>`:''}
           <button class="link" data-action="notes">写入笔记</button></div></div>
       </details>`;
     }).join('')}</div>`:`<div class="nudge"><strong>这里会保留每一次作答</strong><p>完成一道练习，就可以回看你的思路、错因与掌握度变化。</p></div>`}
@@ -1083,6 +1241,7 @@ function notes(){
   const draft=noteDrafts[state.key]??state.notes[state.key]??'';
   return `<div class="stack">
     <div class="row"><h2>我的学习笔记</h2><span class="pill">${t.title}</span></div>
+    ${state.key==='seq'&&recent('seq',busIndex)?`<div class="nudge"><strong>迁移练习 · 公交发车</strong><p>${topics.seq.questions[busIndex].cue}</p><p>${busNote}</p><button class="link" data-action="replay-bus">${icon('replay',15)}回看双时间轴</button></div>`:''}
     <div class="nudge"><strong>${a?'最近一次错因 · '+esc(a.title):'知识点速记'}</strong><p>${esc(a?.detail||t.tip)}</p></div>
     <div><div class="row"><label for="note" class="field-label">用自己的话总结</label>
       <button class="link" data-action="use-note">${icon('plus',16)}插入总结示例</button></div>
@@ -1111,6 +1270,12 @@ function markdown() {
     out.push('## '+t.title,'','人教 A 版 · '+t.book+' · '+t.chapter+' · 掌握度 '+percentage(mastery(key)),'',
       t.summary,'',t.formula,'',t.tip,'');
     if(note)out.push('### 我的总结','',mdQuote(note),'');
+    if(key==='seq'&&recent('seq',busIndex)){
+      out.push('### 公交发车 · 双时间轴','',topics.seq.questions[busIndex].cue,'',
+        '正确算法用 16 + (n − 3) × 7，错位算法用 16 + (n − 1) × 7。两条时间轴始终相差 14 分钟。','',
+        '| 班次 | 实际发车 | 错位算法 |','| --- | --- | --- |',
+        ...busStops.map(n=>`| 第 ${n} 班 | ${busTime(busMinutes(n))} | ${busTime(busMinutes(n,1))} |`),'',busCredit,'');
+    }
     if(entries.length)out.push('### 作答回顾','');
     for(const a of entries) {
       const q=t.questions[a.index];
@@ -1142,7 +1307,7 @@ function download() {
 function resetDemo(){
   state=initial();workDrafts={};noteDrafts={};labValues={};vertical=false;
   try{localStorage.removeItem(storageKey);}catch{}
-  navigate('home');
+  navigate('home',state.key,0,null,true);
   say('体验记录已清空');
 }
 document.addEventListener('submit',event=>{
@@ -1154,6 +1319,7 @@ document.addEventListener('input',event=>{
   const el=event.target;
   if(el.id==='goal'){goal=el.value;updateGoal();}
   if(el.id==='answer')setWork(el.value);
+  if(el.id==='bus-n'){drawBus(Number(el.value));rememberPage(true,false);}
   if(el.id==='note'){
     noteDrafts[state.key]=el.value;
     $('note-status').textContent='有未保存的内容';
@@ -1162,6 +1328,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   if(event.target.name==='choice')pickChoice(event.target.value);
+  if(event.target.id==='bus-n')save();
 });
 document.addEventListener('click',event=>{
   const button=event.target.closest('[data-action]');
@@ -1169,7 +1336,13 @@ document.addEventListener('click',event=>{
   const {action,key=state.key,index:i,grade:g}=button.dataset;
   switch(action) {
     case 'home':case 'review':case 'notes':case 'learn':navigate(action);break;
-    case 'resume':case 'topic':navigate('learn',key);break;
+    case 'resume':restorePage(state.resume,'learn',false);break;
+    case 'topic':navigate('learn',key);break;
+    case 'bus':
+      if(!state.started)state={...state,grade,goal:`我是${grade}学生，想用公交发车练习等差数列`,started:true};
+      navigate('practice','seq',busIndex);break;
+    case 'bus-stop':drawBus(Number(button.dataset.stop));rememberPage(true);break;
+    case 'replay-bus':navigate('practice','seq',busIndex,recent('seq',busIndex));break;
     case 'practice':navigate('practice',key,i==null?unanswered(key):Number(i));break;
     case 'api':apiGuide();break;
     case 'map':modal('我的学习计划',`<div class="map">${mapContent()}</div>`);break;
@@ -1202,7 +1375,7 @@ document.addEventListener('click',event=>{
     case 'hint':$('hint').hidden=!$('hint').hidden;break;
     case 'erase':setWork('');$('answer').focus();break;
     case 'use-note':{
-      const field=$('note'), suggestion=topic().note;
+      const field=$('note'), suggestion=state.key==='seq'&&recent('seq',busIndex)?busNote:topic().note;
       if(!field.value.includes(suggestion)){
         field.value=(field.value.trim()?field.value.trim()+'\n':'')+suggestion;
         field.dispatchEvent(new Event('input',{bubbles:true}));
@@ -1216,7 +1389,10 @@ document.addEventListener('click',event=>{
     case 'confirm-reset':resetDemo();break;
   }
 });
-navigate('home');
+window.addEventListener('popstate',event=>restorePage(event.state));
+let initialPage;
+try{initialPage=history.state;}catch{}
+restorePage(initialPage);
 </script>
 </body>
 </html>

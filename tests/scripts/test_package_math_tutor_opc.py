@@ -110,6 +110,7 @@ def add_covers(root: Path):
         root,
         {
             ENTRY: "<!doctype html><p>数学家教</p>".encode(),
+            "docs-for-dev/math-tutor-creation.zh-CN.md": "# 创作过程".encode(),
             "docs-for-dev/math-tutor-submission.zh-CN.md": "# 使用说明".encode(),
             "docs-for-dev/math-tutor-description.zh-CN.txt": "介绍".encode(),
         },
@@ -139,6 +140,7 @@ def test_reproduction_checks_every_entry_and_ignores_checkout_edits(repo, tmp_pa
     assert first.stat().st_size <= 256_000_000
     with ZipFile(first) as archive:
         names = archive.namelist()
+        assert opc.REPORT_NAME not in names
         assert names == sorted(set(names))
         assert archive.testzip() is None
         assert all(i.date_time == (1980, 1, 1, 0, 0, 0) for i in archive.infolist())
@@ -172,6 +174,37 @@ def test_reproduction_checks_every_entry_and_ignores_checkout_edits(repo, tmp_pa
             for path in names
             if path != "manifest.json"
         }
+
+
+def test_only_exact_reviewed_png_can_be_attached_and_covered_by_manifest(
+    repo, tmp_path, monkeypatch
+):
+    add_covers(repo)
+    report = tmp_path / "原始导出.png"
+    Image.new("RGB", (2, 2), "white").save(report)
+    original = report.read_bytes()
+    digest = sha256(original).hexdigest()
+    with pytest.raises(opc.PackageError, match="原图不同"):
+        opc.package(repo, tmp_path, raccoon_report=report, check=True)
+    monkeypatch.setattr(opc, "REPORT_SHA256", digest)
+    args = ["--output-dir", str(tmp_path), "--raccoon-report", str(report)]
+    assert opc.main([*args, "--check"]) == 0
+    assert not list(tmp_path.glob("*.zip"))
+    assert opc.main(args) == 0
+    with ZipFile(tmp_path / opc._name("")) as archive:
+        assert archive.read(opc.REPORT_NAME) == original
+        assert json.loads(archive.read("manifest.json"))["sha256"][opc.REPORT_NAME] == digest
+    report.write_bytes(original + b"unreviewed metadata")
+    assert opc.main(args) == 1
+
+
+def test_missing_report_or_non_png_is_rejected(tmp_path):
+    with pytest.raises(opc.PackageError, match="PNG"):
+        opc._reviewed_report(tmp_path / "not-present.png")
+    other = tmp_path / "not-a-report.txt"
+    other.write_bytes(b"file")
+    with pytest.raises(opc.PackageError, match="PNG"):
+        opc._reviewed_report(other)
 
 
 def test_check_reports_missing_materials_but_writes_no_zip(repo, tmp_path, capsys):
