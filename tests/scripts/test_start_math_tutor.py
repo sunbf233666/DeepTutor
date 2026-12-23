@@ -171,26 +171,17 @@ def test_launch_commands_use_the_source_virtual_environment(script, monkeypatch,
         location.parent.mkdir(parents=True)
         location.touch()
     backend, frontend = script._commands()
-    if windows:
-        assert backend == [
-            str(python),
-            "-X",
-            "utf8",
-            str(script.ROOT / "scripts/start_math_tutor.py"),
-            "--serve-api",
-            "8137",
-        ]
-    else:
-        assert backend == [
-            str(python),
-            "-m",
-            "uvicorn",
-            "deeptutor.api.main:app",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            "8137",
-        ]
+    assert backend == [
+        str(python),
+        "-X",
+        "utf8",
+        str(script.ROOT / "scripts/start_math_tutor.py"),
+        "--serve-api",
+        "8137",
+        "3785",
+    ]
+    demo_api, demo_page = script._commands(script.Ports(58456, 58457))
+    assert demo_api[-2:] == ["58456", "58457"] and demo_page[-1] == "58457"
     assert frontend == [
         which.return_value,
         "--prefix",
@@ -535,6 +526,57 @@ def test_demo_flag_combinations_and_fresh_persistent_sibling(
     default, _ = script._environments(False)
     assert default["DEEPTUTOR_HOME"] == str(script.ROOT)
     assert default["DEEPTUTOR_MATH_BANK"] == "private-bank"
+
+
+def test_browser_calls_stay_on_the_same_local_launch(script):
+    from fastapi import FastAPI, WebSocket
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    app = FastAPI()
+    calls = []
+
+    @app.api_route("/study", methods=["GET", "OPTIONS", "POST"])
+    async def study():
+        calls.append(1)
+        return "ready"
+
+    @app.websocket("/ws")
+    async def ws(socket: WebSocket):
+        await socket.accept()
+        await socket.send_text("ready")
+        await socket.close()
+
+    ports = script.Ports(55311, 55312)
+    url = "http://127.0.0.1:55312"
+    with TestClient(script._local_app(app, ports), base_url=ports.api_url) as client:
+        assert client.get("/study").json() == "ready"
+        assert (
+            client.post(
+                "/study", headers={"origin": url, "x-deeptutor-frontend-host": "127.0.0.1:55312"}
+            ).json()
+            == "ready"
+        )
+        for headers in [
+            {"origin": "null"},
+            {"origin": script.DAILY.api_url},
+            {"origin": "https://external.example"},
+            {"host": "external.example"},
+            {"x-deeptutor-frontend-host": "external.example"},
+            {"sec-fetch-site": "cross-site"},
+            [("origin", url), ("origin", "https://external.example")],
+        ]:
+            for method in ("POST", "OPTIONS", "GET"):
+                assert client.request(method, "/study", headers=headers).status_code == 403
+        assert len(calls) == 2
+        ws_url = ports.api_url.replace("http:", "ws:") + "/ws"
+        with client.websocket_connect(ws_url, headers={"origin": url}) as sock:
+            assert sock.receive_text() == "ready"
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect(ws_url, headers={"origin": "https://external.example"}),
+        ):
+            pass
 
 
 def test_stop_has_no_model_or_child_startup(script, monkeypatch):

@@ -290,27 +290,15 @@ def _commands(ports: Ports = DAILY) -> tuple[list[str], list[str]]:
         raise LaunchError("Install the project dependencies in .venv first.")
     if not npm or not (ROOT / "web/node_modules/next/dist/bin/next").is_file():
         raise LaunchError("Install Node.js and run npm --prefix web ci --legacy-peer-deps first.")
-    backend = (
-        [
-            str(python),
-            "-X",
-            "utf8",
-            str(ROOT / "scripts/start_math_tutor.py"),
-            "--serve-api",
-            str(ports.api),
-        ]
-        if WINDOWS
-        else [
-            str(python),
-            "-m",
-            "uvicorn",
-            "deeptutor.api.main:app",
-            "--host",
-            HOST,
-            "--port",
-            str(ports.api),
-        ]
-    )
+    backend = [
+        str(python),
+        "-X",
+        "utf8",
+        str(ROOT / "scripts/start_math_tutor.py"),
+        "--serve-api",
+        str(ports.api),
+        str(ports.web),
+    ]
     return (
         backend,
         [npm, "--prefix", "web", "run", "dev", "--", "--hostname", HOST, "--port", str(ports.web)],
@@ -474,11 +462,62 @@ def _stop_running() -> None:
     raise LaunchError("Stop requested. Please wait for the launcher to finish.")
 
 
-def _serve_api(port: int) -> None:
-    """The Windows server can drain active reviews before the job closes."""
+def _local_app(app, ports: Ports):
+    """Constrain browser requests to this local pair, including the Next proxy.
+
+    The upstream single-user app supports third-party sites by default. A
+    launch with a local provider and a student's vault is local only. Apply
+    this outside the application so preflight and WebSockets are checked too.
+    """
+    from starlette.datastructures import Headers
+    from starlette.responses import PlainTextResponse
+
+    hosts = {f"{HOST}:{port}" for port in ports}
+    origins = {"http://" + host for host in hosts}
+
+    async def local(scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            headers = Headers(scope=scope)
+            origin = headers.getlist("origin")
+            host = headers.getlist("host")
+            proxy = headers.getlist("x-deeptutor-frontend-host")
+            if (
+                len(host) != 1
+                or host[0] not in hosts
+                or (proxy and proxy != [f"{HOST}:{ports.web}"])
+                or (origin and (len(origin) != 1 or origin[0] not in origins))
+                or (not origin and headers.get("sec-fetch-site") == "cross-site")
+            ):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await PlainTextResponse("Local DeepTutor only", status_code=403)(
+                        scope, receive, send
+                    )
+                return
+        await app(scope, receive, send)
+
+    return local
+
+
+def _serve_api(ports: Ports) -> None:
+    """Serve the source app. On Windows, drain reviews before closing the job."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     import uvicorn
+
+    from deeptutor.api.main import app
+
+    config = uvicorn.Config(
+        _local_app(app, ports),
+        host=HOST,
+        port=ports.api,
+        timeout_graceful_shutdown=50,
+        access_log=False,
+    )
+    if not WINDOWS:
+        uvicorn.Server(config).run()
+        return
     import win32con
     import win32event
 
@@ -491,9 +530,6 @@ def _serve_api(port: int) -> None:
             return await super().on_tick(counter)
 
     try:
-        config = uvicorn.Config(
-            "deeptutor.api.main:app", host=HOST, port=port, timeout_graceful_shutdown=50
-        )
         LocalServer(config).run()
     finally:
         handle.Close()
@@ -610,7 +646,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    if WINDOWS and len(sys.argv) == 3 and sys.argv[1] == "--serve-api":
-        _serve_api(int(sys.argv[2]))
+    if len(sys.argv) == 4 and sys.argv[1] == "--serve-api":
+        _serve_api(Ports(int(sys.argv[2]), int(sys.argv[3])))
     else:
         raise SystemExit(main())
