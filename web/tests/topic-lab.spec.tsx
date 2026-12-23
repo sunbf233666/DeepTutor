@@ -5,7 +5,9 @@ import { TopicLab } from '@/components/learning/tutor/TopicLab'
 import { curves } from '@/components/learning/tutor/TopicLabCurves'
 import { geometry } from '@/components/learning/tutor/TopicLabGeometry'
 import { investigations } from '@/components/learning/tutor/TopicLabInvestigations'
+import { logic } from '@/components/learning/tutor/TopicLabLogic'
 import { numbers } from '@/components/learning/tutor/TopicLabNumbers'
+import { space } from '@/components/learning/tutor/TopicLabSpace'
 import type { Experiment } from '@/components/learning/tutor/TopicLabPlots'
 import { initI18n } from '@/i18n/init'
 
@@ -172,7 +174,14 @@ it.each(['constructor', '__proto__', '<script>void 0</script>'])(
   }
 )
 
-const labs: Record<string, Experiment> = { ...curves, ...geometry, ...numbers, ...investigations }
+const labs: Record<string, Experiment> = {
+  ...curves,
+  ...geometry,
+  ...numbers,
+  ...investigations,
+  ...logic,
+  ...space,
+}
 it.each(Object.keys(labs))('renders %s with finite geometry at each end of both controls', name => {
   const { dial, second, plot } = labs[name]
   const card = renderToStaticMarkup(<TopicLab lab={name} topic="课程" />)

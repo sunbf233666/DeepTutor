@@ -7,7 +7,9 @@ import type { Dial, Experiment } from './TopicLabPlots'
 import { curves } from './TopicLabCurves'
 import { geometry } from './TopicLabGeometry'
 import { investigations } from './TopicLabInvestigations'
+import { logic } from './TopicLabLogic'
 import { numbers } from './TopicLabNumbers'
+import { space } from './TopicLabSpace'
 
 // The bank only supplies an identifier. Student notes and model output never run as HTML.
 const experiments: Record<string, Experiment> = {
@@ -15,6 +17,8 @@ const experiments: Record<string, Experiment> = {
   ...geometry,
   ...numbers,
   ...investigations,
+  ...logic,
+  ...space,
 }
 
 export function TopicLab({

@@ -13,11 +13,10 @@ def test_curriculum_has_distinct_worked_examples_and_misconceptions():
     assert all(lesson["lab"] is None or lesson["lab"].isidentifier() for lesson in lessons)
 
 
-def test_all_elective_topics_have_an_experiment():
-    for book, _, _, topics in CURRICULUM:
-        if book.startswith("选择性必修"):
-            for name in topics.split():
-                assert lesson_for(name)["lab"], name
+def test_every_topic_has_an_experiment():
+    for *_, topics in CURRICULUM:
+        for name in topics.split():
+            assert lesson_for(name)["lab"], name
 
 
 def test_counting_gaps_is_separate_from_accumulating_a_sum():
