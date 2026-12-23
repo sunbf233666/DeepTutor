@@ -44,9 +44,11 @@ def update_mastery(previous: int | None, attempts: int, evidence: float) -> int:
 def model_capabilities() -> dict[str, bool]:
     """Check local configuration without contacting a model provider."""
     try:
-        from deeptutor.services.llm import get_llm_config, supports_vision
+        from deeptutor.services.llm import supports_vision
 
-        config = get_llm_config()
+        from .tutor_runtime import current_model
+
+        config = current_model()
         if config.model:
             return {"configured": True, "vision": supports_vision(config.binding, config.model)}
     except Exception:
@@ -231,8 +233,10 @@ def _attachment(data_url: str):
 
 
 async def _ask(question: dict, solution: str, image: str | None) -> dict:
-    from deeptutor.services.llm import complete, get_llm_config, prepare_multimodal_messages
+    from deeptutor.services.llm import prepare_multimodal_messages
     from deeptutor.services.llm.structured_retry import json_with_reasoning_retry
+
+    from .tutor_runtime import complete, current_model
 
     fields = ("title", "text", "kind", "options", "tags", "answer", "explanation")
     payload = {k: question[k] for k in fields if k in question}
@@ -243,7 +247,7 @@ async def _ask(question: dict, solution: str, image: str | None) -> dict:
     )
     messages = [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": prompt}]
     if pictures:
-        config = get_llm_config()
+        config = current_model()
         messages = prepare_multimodal_messages(
             messages,
             [_attachment(url) for url in pictures.values()],
