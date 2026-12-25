@@ -131,8 +131,11 @@ def _submit(db, plan: dict, review: dict, value: str, working: str) -> bool:
         return False
 
     check.update(prompt="", work_label="")
+    overview = item["why"]
+    if "work_answer" in item:
+        overview = f"先核对「{item['work_label']}」，应填 {item['work_answer']}。" + overview
     if ok:
-        check.update(stage="passed", feedback="换题答对了。" + item["why"])
+        check.update(stage="passed", feedback="换题答对了。" + overview)
         review["next_hint"] = "回原题从头独立做一遍，核对完整结果。"
         # Leave the full original solution sealed until the learner retries it independently.
         return _progress(db, plan, check, review["question_id"])
@@ -147,8 +150,12 @@ def _submit(db, plan: dict, review: dict, value: str, working: str) -> bool:
     retry = check["transfer_errors"] < len(plan["variants"])
     check.update(
         stage="reteach" if retry else "review",
-        feedback=reason + " 这道题的核对过程如下。" + item["why"],
-        reteach=plan["reteach"],
+        feedback=reason + " " + overview,
+        reteach=(
+            "关键步骤已经正确。保留这个数，重新核对代入顺序、正负号和题目最终要求的量。"
+            if method_ok and not answer_ok
+            else plan["reteach"]
+        ),
     )
     review["next_hint"] = (
         "先看补讲，再独立做另一道题。" if retry else "先回知识卡补学，再从原题开始练习。"

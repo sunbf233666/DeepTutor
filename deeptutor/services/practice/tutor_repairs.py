@@ -16,10 +16,14 @@ from .tutor_guides import GUIDES
 from .tutor_repairs_advanced import REPAIRS as ADVANCED
 from .tutor_repairs_core import REPAIRS as CORE
 from .tutor_repairs_focus import REPAIRS as FOCUS
-from .tutor_repairs_focus import WORKINGS
+from .tutor_repairs_focus import WORKINGS as FOCUS_WORKINGS
 from .tutor_repairs_reviewed import REPAIRS as REVIEWED
+from .tutor_workings_advanced import WORKINGS as ADVANCED_WORKINGS
+from .tutor_workings_core import WORKINGS as CORE_WORKINGS
+from .tutor_workings_reviewed import WORKINGS as REVIEWED_WORKINGS
 
 DRILLS = {**ADVANCED, **CORE, **FOCUS}
+WORKINGS = {**ADVANCED_WORKINGS, **CORE_WORKINGS, **FOCUS_WORKINGS, **REVIEWED_WORKINGS}
 
 _Instruction = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=4, max_length=350)
@@ -186,10 +190,18 @@ def plan_for(question: dict, grade: dict) -> dict | None:
         for task, v in zip(variants, suggested.variants, strict=True):
             if v.work_label:
                 task.update(work_label=v.work_label, work_answer=v.work_answer)
-    if matched or (origin == "reviewed" and qid in WORKINGS):
-        label, keys = (matched.label, matched.workings) if matched else WORKINGS[qid]
-        for task, key in zip(variants, keys, strict=True):
-            task.update(work_label=label, work_answer=key)
+    if matched or origin == "reviewed":
+        # A reviewed PDF is identified by its content, independent of the
+        # local database id. Never mix teacher keys with a model's variant.
+        if matched:
+            labels, keys = matched.label, matched.workings
+        else:
+            key = qid if qid < 0 and question["source"] == "drill" else question["reviewed_hash"]
+            labels, keys = WORKINGS[key]
+        if isinstance(labels, str):
+            labels = (labels,) * len(variants)
+        for task, label, answer in zip(variants, labels, keys, strict=True):
+            task.update(work_label=label, work_answer=answer)
     return {
         "method": repair.method,
         "origin": origin,

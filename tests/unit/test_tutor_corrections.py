@@ -14,7 +14,7 @@ from deeptutor.services.practice import tutor_repairs as repairs
 from deeptutor.services.practice import tutor_step_evidence
 from deeptutor.services.practice.tutor_guides import public
 from deeptutor.services.practice.tutor_method_drills import LINKS
-from deeptutor.services.practice.tutor_repairs_focus import WORKINGS
+from deeptutor.services.practice.tutor_repairs import WORKINGS
 
 
 def _db():
@@ -58,6 +58,7 @@ def test_full_coverage_and_each_key_has_a_complete_path(tmp_path, monkeypatch):
     monkeypatch.setattr(bank.exam_bank, "bank_path", lambda: tmp_path / "absent")
     qs = {q["id"]: q for q in bank.questions()}
     assert qs.keys() == repairs.DRILLS.keys()
+    assert set(WORKINGS) == set(qs) | set(repairs.REVIEWED)
     assert repairs.REVIEWED.keys() == bank._REVIEWED.keys()
     for topic, links in LINKS.items():
         expected = {k for k in links.values()}
@@ -90,7 +91,8 @@ def test_full_coverage_and_each_key_has_a_complete_path(tmp_path, monkeypatch):
             assert sample["stage"] == "transfer"
             assert sample["prompt"] == repair.variants[0].prompt
             assert record.progress(db) == {}
-            work = WORKINGS[q["id"]][1][0] if q["id"] in WORKINGS else ""
+            assert sample["work_label"] and "work_answer" not in json.dumps(sample)
+            work = WORKINGS[q.get("reviewed_hash", q["id"])][1][0]
             done = _advance(db, q, sample, repair.variants[0].answer, work)
             assert done["stage"] == "passed" and done["change"]["name"] == q["tags"][0]
             assert record.progress(db)[q["tags"][0]]["attempts"] == 1
@@ -99,6 +101,48 @@ def test_full_coverage_and_each_key_has_a_complete_path(tmp_path, monkeypatch):
             )
         finally:
             db.close()
+
+
+def test_all_clinics_check_the_method_separately_before_giving_transfer_credit(tmp_path, monkeypatch):
+    monkeypatch.setattr(bank.exam_bank, "bank_path", lambda: tmp_path / "absent")
+    count = 0
+    for q in bank.questions():
+        db = _db()
+        try:
+            key = q["id"]
+            repair = repairs.DRILLS[key]
+            check = _begin(db, q, _wrong(q))["correction"]
+            transfer = _advance(db, q, check, repair.step.answer)
+            labels, answers = WORKINGS[key]
+            for i, task in enumerate(repair.variants):
+                label = labels if isinstance(labels, str) else labels[i]
+                assert transfer["work_label"] == label and "work_answer" not in transfer
+                assert transfer["prompt"] == task.prompt
+                with pytest.raises(ValueError):
+                    _advance(db, q, transfer, task.answer, "")
+                if i == 0:
+                    outcome = _advance(
+                        db, q, transfer, task.answer, str(coach.numeric_answer(answers[i]) + 1)
+                    )
+                    assert "结果对了，但关键一步" in outcome["feedback"]
+                    assert outcome["reteach"] == repair.reteach
+                else:
+                    outcome = _advance(
+                        db, q, transfer, str(coach.numeric_answer(task.answer) + 1), answers[i]
+                    )
+                    assert "关键一步对了" in outcome["feedback"]
+                    assert "关键步骤已经正确" in outcome["reteach"]
+                assert "应填 " + answers[i] + "。" in outcome["feedback"]
+                assert record.progress(db) == {}
+                count += 1
+                if i + 1 < len(repair.variants):
+                    assert outcome["stage"] == "reteach"
+                    transfer = _advance(db, q, outcome, action="next")
+                else:
+                    assert outcome["stage"] == "review"
+        finally:
+            db.close()
+    assert count == sum(len(plan.variants) for plan in repairs.DRILLS.values())
 
 
 def test_new_drill_answers_recalculated(tmp_path, monkeypatch):
@@ -165,11 +209,11 @@ def test_changed_grade_or_question_stale_and_all_variants_exhausted():
         with pytest.raises(record.StaleEdit):
             _advance(db, {**q, "answer": "99"}, first, "-3")
         one = _advance(db, q, first, "-3")
-        learn = _advance(db, q, one, "999")
+        learn = _advance(db, q, one, "999", "999")
         assert learn["stage"] == "reteach" and not learn["prompt"] and learn["reteach"]
         two = _advance(db, q, learn, action="next")
         assert two["prompt"] != one["prompt"] and two["transfer_errors"] == 1
-        failed = _advance(db, q, two, "999")
+        failed = _advance(db, q, two, "999", "999")
         assert failed["stage"] == "review" and not failed["change"]
         with pytest.raises(record.StaleEdit):
             _advance(db, q, failed, "2")
