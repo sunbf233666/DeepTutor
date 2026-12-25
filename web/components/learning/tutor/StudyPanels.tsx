@@ -208,6 +208,9 @@ export function Lesson({
           )}
         </div>
         <p className={s.summary}>{lesson.summary}</p>
+        {state.current.book === '拓展与旧教材' && (
+          <p className={s.fine}>{'选读内容，供拓展或衔接旧教材使用。请按本校教学进度安排。'}</p>
+        )}
         {lesson.formula && <p className={s.formula}>{lesson.formula}</p>}
         {lesson.lab && (
           <div className={s.lab}>

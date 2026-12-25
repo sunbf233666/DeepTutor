@@ -57,7 +57,7 @@ def _index() -> tuple[tuple[str, str, Guide], ...]:
         for topic, methods in GUIDES.items()
         for guide in methods
         for name in (guide.title, *guide.aliases)
-        if len(word := _compact(name)) >= 3
+        if len(word := _compact(name)) >= 3 or word == "裂项"
     )
 
 

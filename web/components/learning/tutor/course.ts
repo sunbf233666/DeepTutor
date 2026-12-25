@@ -19,6 +19,34 @@ export type MethodGuide = {
   question_id?: number
 }
 
+// Match a whole expression or a method mentioned inside a longer course goal.
+// A more specific name (二次错位相减) should beat its shorter suffix (错位相减).
+export function findGuide(guides: MethodGuide[], query: string) {
+  const key = methodKey(query)
+  if (!key) return -1
+  let found = -1
+  let score = 0
+  guides.forEach((guide, i) => {
+    for (const text of [guide.title, guide.title.split(' · ')[0], ...guide.aliases]) {
+      const name = methodKey(text)
+      if (!name) continue
+      const rank =
+        name === key
+          ? 10000
+          : (name.length >= 3 || name === '裂项') && key.includes(name)
+            ? 100 + name.length
+            : name.includes(key)
+              ? 1
+              : 0
+      if (rank > score) {
+        found = i
+        score = rank
+      }
+    }
+  })
+  return found
+}
+
 export type Topic = {
   methods?: string[]
   name: string

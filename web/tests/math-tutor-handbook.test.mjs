@@ -78,7 +78,7 @@ test('complete standalone file has no remote dependencies and every formula rend
   const methods = topics.flatMap(topic => topic.methods)
   assert.equal(chapters.length, 19)
   assert.equal(new Set(topics.map(topic => topic.name)).size, 141)
-  assert.equal(methods.length, 225)
+  assert.equal(methods.length, 240)
   assert.equal(document.querySelectorAll('#list details').length, chapters.length)
   assert.equal(document.querySelectorAll('#list button').length, topics.length)
   assert.match(get('#storage').textContent, /仅本次/)
@@ -127,6 +127,8 @@ test('book, chapter, topic, aliases and normalized formulas lead to navigable me
     ['离心率', '从方程读离心率'],
     ['等差乘等比', '错位相减'],
     ['ｘ × ２ ^ ｘ', '错位相减'],
+    ['x²·2ˣ', '二次错位相减'],
+    ['共焦点离心率', '共焦点'],
     ['x2^x', '错位相减'],
   ]) {
     input('#search', query)

@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, BookOpenCheck, Check, Lightbulb, RotateCcw } from 'lucide-react'
 
-import { type MethodGuide, methodKey } from './course'
+import { type MethodGuide, findGuide } from './course'
 import { checkMethod } from './requests'
 import { MathText } from './MathText'
 import ui from './Tutor.module.css'
@@ -304,18 +304,25 @@ export function WorkedMethods({
   query: string
   practice: (id: number) => void
 }) {
-  const [selected, setSelected] = useState(() => {
-    const key = methodKey(query)
-    const found = key
-      ? guides.findIndex(g => [g.title, ...g.aliases].some(name => methodKey(name).includes(key)))
-      : 0
-    return Math.max(0, found)
-  })
+  const section = useRef<HTMLElement>(null)
+  const initial = findGuide(guides, query)
+  const [selected, setSelected] = useState(() => Math.max(0, initial))
+  useEffect(() => {
+    if (initial >= 0 && query !== topic) {
+      section.current?.scrollIntoView?.({ block: 'start', inline: 'nearest' })
+    }
+  }, [initial, query, topic])
   const method = guides[selected] ?? guides[0]
   if (!method) return null
   const id = method.question_id
   return (
-    <section id="tutor-methods" className={ui.sheet} aria-label={labels.examples} tabIndex={-1}>
+    <section
+      ref={section}
+      id="tutor-methods"
+      className={ui.sheet}
+      aria-label={labels.examples}
+      tabIndex={-1}
+    >
       <div className={ui.row}>
         <h2 className={ui.sectionTitle}>
           <BookOpenCheck size={17} />

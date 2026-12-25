@@ -28,6 +28,7 @@ import { Conversation } from './Conversation'
 import { ModelPicker } from './ModelPicker'
 import { PaperLibrary, StudyModal, VaultTools } from './StudyTools'
 import {
+  findGuide,
   localModel,
   modelButton,
   percent,
@@ -271,7 +272,9 @@ function TutorWorkspace({
   function create(goal: string) {
     void run(async () => {
       const fresh = await api.createCourse(goal)
-      setMethodQuery('')
+      const guides = fresh.current.lesson.guides ?? []
+      const match = findGuide(guides, goal)
+      setMethodQuery(guides[match]?.title ?? '')
       setSnapshot(fresh)
       selectQuestion(firstExercise(fresh))
       switchView('learn', fresh.current.name)
@@ -287,6 +290,7 @@ function TutorWorkspace({
       // failed follow-up request prevents opening this particular question.
       setSnapshot(fresh)
       setOutside(null)
+      setMethodQuery('')
       selectQuestion(firstExercise(fresh))
       switchView('learn', fresh.current.name)
       const state = fresh.current.name === topic ? fresh : await api.getCourse(topic)

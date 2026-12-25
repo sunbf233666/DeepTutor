@@ -62,8 +62,13 @@ def test_self_check_keys_are_not_returned_or_shared():
     [
         ("数列错位相减", "数列求和", "错位相减"),
         ("x2^x", "数列求和", "错位相减"),
+        ("x²·2ˣ", "数列求和", "二次错位相减"),
+        ("同除指数幂", "递推数列", "同除指数幂"),
+        ("共焦点离心率", "离心率", "共焦点"),
+        ("弦过定点", "直线与圆锥曲线", "定点问题"),
         ("x × 2^{x} 怎样求和", "数列求和", "错位相减"),
         ("裂项相消", "数列求和", "裂项"),
+        ("裂项", "数列求和", "裂项"),
         ("求离心率公式", "离心率", "方程"),
         ("渐近线求离心率", "离心率", "渐近线"),
         ("前n项和最值", "前n项和", "最值"),
@@ -94,3 +99,134 @@ def test_sum_derivation_and_eccentricity_present_in_the_vault():
     assert r"e=\frac ca" in ellipse
     for keyword in ("半焦距", "双曲线", "抛物线", "渐近线", "范围"):
         assert keyword in ellipse
+
+
+def test_recalculate_all_sequence_and_conic_checks_from_the_problem_data():
+    """Use the raw inputs and a different path where possible, not stored explanations."""
+    from math import isqrt, prod
+
+    def square_root(n):
+        result = isqrt(int(n))
+        assert result**2 == n
+        return result
+
+    # Compute the next term by iterating the original recurrence.
+    def term(first, n, rule):
+        current = first
+        for k in range(1, n):
+            current = rule(k, current)
+        return current
+
+    def total(n):
+        return 3 * n**2 + 1
+
+    def ratio(n):
+        return Fraction(n**2, 2**n)
+
+    def eccentricity(a, b):
+        return Fraction(square_root(a * a + b * b), a)
+
+    triangle_hypotenuse = 2 * square_root(100 - 36)
+    expected = {
+        "数列求和": (
+            sum(k * 2**k for k in range(1, 7)),
+            sum((2 * k - 1) * 2 ** (k - 1) for k in range(1, 5)),
+            sum(Fraction(1, (2 * k - 1) * (2 * k + 1)) for k in range(1, 6)),
+            square_root(35 + 1) - 1,
+            Fraction(len(range(3, 18)) * 6, 2),
+            sum(k * (k + 1) for k in range(1, 7)),
+            sum(k * 2**k for k in range(3, 6)),
+            sum(k * k * 2**k for k in range(1, 5)),
+        ),
+        "数列通项": (Fraction((18 - 9) - (9 - 4), 2), (-1) ** 7 * (7 + 2)),
+        "前n项和": (
+            total(1) + total(4) - total(3),
+            max(sum(17 - 4 * k for k in range(1, n + 1)) for n in range(1, 12)),
+            term(4, 3, lambda _, v: Fraction(3 * v, 2)),
+        ),
+        "递推数列": (
+            term(2, 6, lambda n, v: v + 3 * n),
+            15 * prod(Fraction(n, n + 1) for n in range(1, 5)),
+            term(1, 4, lambda _, v: 2 * v + 3),
+            term(Fraction(1, 3), 5, lambda _, v: v / (1 + 2 * v)),
+            term(2, 4, lambda n, v: 3 * v + 2 * 3**n),
+            term((2, 3), 4, lambda _, v: (v[1], 4 * v[1] - 3 * v[0]))[1],
+        ),
+        "等差数列": (18 + (13 - 4) * Fraction(6 - 18, 10 - 4), 14 * Fraction(18, 2)),
+        "等比数列": (
+            next(q for q in range(-10, 11) if -3 * q**3 == 81),
+            sum(Fraction(32, 2**k) for k in range(5)),
+        ),
+        "数列分组": (
+            sum(k + 2**k for k in range(1, 5)),
+            sum((-1) ** k * k for k in range(1, 22)),
+            sum(abs(k - 4) for k in range(1, 10)),
+            sum((2, -1, 4)[k % 3] for k in range(20)),
+        ),
+        "数列不等式": (
+            sum(Fraction(1, k * (k - 1)) for k in range(3, 13)),
+            next(n for n in range(1, 10) if ratio(n + 1) < ratio(n)),
+        ),
+        "离心率": (
+            eccentricity(5, 12),
+            square_root((8 * 5 // 4) ** 2 - 8**2),
+            Fraction(1 + 5, 5 - 1),
+            eccentricity(12, 5),
+            Fraction(1 - Fraction(-1, 2), 2),
+            Fraction(5 + 2, 5 - 2),
+            Fraction(100, square_root(100 - 36)),
+        ),
+        "椭圆标准方程": (2 * square_root(10**2 - 8**2), Fraction(1, 6**2) + Fraction(1, 2**2)),
+        "椭圆的几何性质": (
+            square_root((-5 + 8) ** 2 + 36 * (1 - Fraction(25, 100))),
+            Fraction(20**2 - triangle_hypotenuse**2, 4),
+            Fraction(2 * 25, 13),
+        ),
+        "双曲线标准方程": (square_root(13**2 - 5**2), 2**2 - Fraction(3**2, 3**2)),
+        "双曲线的几何性质": (
+            square_root((-9 + 5) ** 2 + 16 * (9**2 // 9 - 1)),
+            Fraction(4 * (9 + 25) - 6**2, 4),
+        ),
+        "双曲线渐近线": (-Fraction(4, 25), Fraction(4, 2)),
+        "抛物线定义": (square_root((-4 + 5) ** 2 + (-20) * (-4)), abs(7 - 2) + abs(2 - (-2))),
+        "抛物线标准方程": (Fraction(-60, 3 * 4), 4 * Fraction(18, 4)),
+        "直线与圆锥曲线": (
+            Fraction(-8, 5 * 2),
+            Fraction(-4 * 2, 16 * 1),
+            4 - Fraction(8, 2 * 4) * 2,
+            -4 * 2,
+            Fraction(24, 8),
+            16 * (1 - Fraction(1, 4)),
+        ),
+        "轨迹方程": (Fraction(9 - (-1), 2), Fraction(square_root(36), 2)),
+        "解析几何最值": (
+            square_root((4 * 3) ** 2 + 5**2),
+            min(5, 3),
+            Fraction(square_root(144 // 9) * square_root(144 // 16), 2),
+        ),
+    }
+    assert expected.keys() == (guides.CONICS | guides.SEQUENCES).keys()
+    for name, checks in expected.items():
+        for guide, answer in zip(guides.GUIDES[name], checks, strict=True):
+            assert numeric_answer(guide.check.answer) == answer, guide.title
+
+
+def test_advanced_sum_formulas_and_parameters():
+    from math import comb
+
+    for n in range(1, 21):
+        square_sum = sum(k * k * 2**k for k in range(1, n + 1))
+        assert square_sum == (n * n - 2 * n + 3) * 2 ** (n + 1) - 6
+        for m in range(1, n + 1):
+            assert sum(k * 2**k for k in range(m, n + 1)) == (n - 1) * 2 ** (n + 1) - (m - 2) * 2**m
+        for q in (Fraction(-2), Fraction(1, 2), Fraction(2), Fraction(3)):
+            assert (
+                sum(k * q ** (k - 1) for k in range(1, n + 1))
+                == (1 - (n + 1) * q**n + n * q ** (n + 1)) / (1 - q) ** 2
+            )
+    for topic, answer in [
+        ("三角形面积", (18 // 3) ** 2),
+        ("二项展开式系数", sum(comb(4, i) * 2**i for i in (1, 3))),
+        ("导数与单调性", 2),
+    ]:
+        assert numeric_answer(guides.GUIDES[topic][-1].check.answer) == answer

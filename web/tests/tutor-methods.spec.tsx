@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 
 import { WorkedMethods } from '@/components/learning/tutor/WorkedMethods'
 import { MathText } from '@/components/learning/tutor/MathText'
-import { methodKey } from '@/components/learning/tutor/course'
+import { findGuide, methodKey } from '@/components/learning/tutor/course'
 import { checkMethod } from '@/components/learning/tutor/requests'
 
 vi.mock('@/components/learning/tutor/requests', () => ({ checkMethod: vi.fn() }))
@@ -27,6 +27,16 @@ const other = {
   question_id: -46,
 }
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+it('recognizes a method inside a learning goal and prefers the most specific name', () => {
+  const second = { ...slide, title: '二次错位相减 · 平方乘等比', aliases: ['x^2*2^x'] }
+  const all = [other, slide, second]
+  expect(findGuide(all, '我是高二的，想学错位相减')).toBe(1)
+  expect(findGuide(all, '高二，x × 2^{x} 怎么求和？')).toBe(1)
+  expect(findGuide(all, '高二，再学二次错位相减')).toBe(2)
+  expect(findGuide(all, 'x²·2ˣ')).toBe(2)
+  expect(findGuide(all, '想学数列')).toBe(-1)
+})
 
 it('opens by expression, checks against the server, and resets the draft when the method changes', async () => {
   const pick = vi.fn()
