@@ -58,6 +58,7 @@ def test_full_coverage_and_each_key_has_a_complete_path(tmp_path, monkeypatch):
     monkeypatch.setattr(bank.exam_bank, "bank_path", lambda: tmp_path / "absent")
     qs = {q["id"]: q for q in bank.questions()}
     assert qs.keys() == repairs.DRILLS.keys()
+    assert set(repairs.CORE) | set(repairs.ADVANCED) <= set(tutor_step_evidence._MISTAKES)
     assert set(WORKINGS) == set(qs) | set(repairs.REVIEWED)
     assert repairs.REVIEWED.keys() == bank._REVIEWED.keys()
     for topic, links in LINKS.items():
