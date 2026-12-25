@@ -11,10 +11,19 @@ from .tutor_guide_types import Guide
 from .tutor_guides_advanced import GUIDES as ADVANCED
 from .tutor_guides_conics import GUIDES as CONICS
 from .tutor_guides_core import GUIDES as CORE
+from .tutor_guides_elective import GUIDES as ELECTIVE
+from .tutor_guides_required_one import GUIDES as REQUIRED_ONE
+from .tutor_guides_required_two import GUIDES as REQUIRED_TWO
 from .tutor_guides_sequences import GUIDES as SEQUENCES
 from .tutor_method_drills import LINKS
 
-GUIDES = {**CORE, **ADVANCED, **CONICS, **SEQUENCES}
+# Keep the original entry point for each topic. Later methods teach a different
+# approach or a second common exam setting, with their own independent check.
+_MORE = {**REQUIRED_ONE, **REQUIRED_TWO, **ELECTIVE}
+GUIDES = {
+    name: (*methods, *_MORE.get(name, ()))
+    for name, methods in {**CORE, **ADVANCED, **CONICS, **SEQUENCES}.items()
+}
 
 
 def _compact(value: str) -> str:

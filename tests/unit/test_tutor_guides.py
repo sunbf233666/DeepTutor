@@ -18,12 +18,17 @@ from deeptutor.services.practice.tutor_vault_pages import _worked_examples
 def test_each_topic_has_a_complete_independent_lesson():
     topics = {n for _, _, _, names in CURRICULUM for n in names.split()}
     assert set(guides.GUIDES) == topics
+    assert len(topics) == 141
+    assert set(guides._MORE) == topics - set(guides.CONICS) - set(guides.SEQUENCES)
+    assert sum(map(len, guides._MORE.values())) == 310
     assert len(guides.CORE) + len(guides.ADVANCED) + len(guides.SEQUENCES) + len(
         guides.CONICS
     ) == len(topics)
     for topic, methods in guides.GUIDES.items():
         titles = {g.title for g in methods}
-        assert len(methods) == len(titles) >= 1
+        assert len(methods) == len(titles) >= 2
+        if topic in guides._MORE:
+            assert len(methods) >= 3 and len(guides._MORE[topic]) >= 2
         assert set(titles) <= set(guides.keywords(topic))
         for g in methods:
             assert len(g.title) <= 120
@@ -60,6 +65,16 @@ def test_self_check_keys_are_not_returned_or_shared():
 @pytest.mark.parametrize(
     "query, topic, method",
     [
+        ("极化恒等式", "向量数量积", "极化恒等式"),
+        ("判别式求值域", "函数最值", "方程有实根"),
+        ("三角五点法", "三角函数图象", "相位"),
+        ("复数旋转", "复数四则运算", "旋转"),
+        ("分层随机抽样", "平均数", "分层"),
+        ("斜线与射影", "线面角", "垂足"),
+        ("圆与直线判别式", "直线与圆的位置关系", "判别式"),
+        ("逐次求导", "导数与单调性", "导函数"),
+        ("隔板法", "组合", "隔板"),
+        ("二项分布众数", "二项分布", "最可能"),
         ("数列错位相减", "数列求和", "错位相减"),
         ("x2^x", "数列求和", "错位相减"),
         ("x²·2ˣ", "数列求和", "二次错位相减"),
@@ -224,9 +239,10 @@ def test_advanced_sum_formulas_and_parameters():
                 sum(k * q ** (k - 1) for k in range(1, n + 1))
                 == (1 - (n + 1) * q**n + n * q ** (n + 1)) / (1 - q) ** 2
             )
-    for topic, answer in [
-        ("三角形面积", (18 // 3) ** 2),
-        ("二项展开式系数", sum(comb(4, i) * 2**i for i in (1, 3))),
-        ("导数与单调性", 2),
+    for topic, prefix, answer in [
+        ("三角形面积", "定角定周长", (18 // 3) ** 2),
+        ("二项展开式系数", "奇偶项和", sum(comb(4, i) * 2**i for i in (1, 3))),
+        ("导数与单调性", "分离参数", 2),
     ]:
-        assert numeric_answer(guides.GUIDES[topic][-1].check.answer) == answer
+        guide = next(g for g in guides.GUIDES[topic] if g.title.startswith(prefix))
+        assert numeric_answer(guide.check.answer) == answer
