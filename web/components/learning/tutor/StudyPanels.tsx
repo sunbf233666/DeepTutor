@@ -17,6 +17,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import type { Course, Topic, View } from './course'
+import { VerificationSummary } from './CorrectionPanel'
 import { WorkedMethods } from './WorkedMethods'
 import { methodKey, percent } from './course'
 import type { Recommendation } from './types'
@@ -374,9 +375,20 @@ export function Review({
               {has_image && <span>{'（已提交图片，未保存原图）'}</span>}
             </p>
             <p>{review.feedback}</p>
+            {review.correction && <VerificationSummary check={review.correction} />}
             {review.steps.map((text, i) => (
               <p key={i}>{i + 1 + '. ' + text}</p>
             ))}
+            {review.correction?.change && (
+              <p className={s.delta}>
+                {'独立换题 · ' +
+                  review.correction.change.name +
+                  ' · ' +
+                  percent(review.correction.change.before) +
+                  ' → ' +
+                  percent(review.correction.change.after)}
+              </p>
+            )}
             {review.changes.map(change => (
               <p key={change.name} className={s.delta}>
                 {change.name + ' · ' + percent(change.before) + ' → ' + percent(change.after)}

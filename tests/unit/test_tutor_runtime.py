@@ -80,7 +80,7 @@ def test_launcher_never_selected_and_v1_record_survives(learner):
     assert not runtime.model_state()["configured"]
     assert [item["name"] for item in options()] == ["课堂助手", "课堂助手（2）"]
     with record.connect() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
         assert record.profile(db)["grade"] == 2
         assert record.progress(db)["等差数列"]["mastery"] == 67
     with pytest.raises(ValueError, match="选择家教模型"):

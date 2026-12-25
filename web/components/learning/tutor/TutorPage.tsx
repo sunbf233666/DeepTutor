@@ -37,7 +37,7 @@ import {
   type Tool,
   type View,
 } from './course'
-import type { Assessment, Recommendation, Submission, TutorModel } from './types'
+import type { Assessment, CheckInput, Recommendation, Submission, TutorModel } from './types'
 import * as api from './requests'
 import s from './Tutor.module.css'
 
@@ -69,7 +69,11 @@ export function TutorPage() {
   )
 }
 
-function firstExercise({ questions }: Course) {
+function firstExercise({ questions, checks }: Course) {
+  const active = checks?.find(
+    c => c.correction && ['repair', 'transfer', 'reteach'].includes(c.correction.stage)
+  )
+  if (active && questions.some(q => q.id === active.question_id)) return active.question_id
   return (
     questions.find(q => !q.tried && q.verified)?.id ??
     questions.find(q => !q.tried)?.id ??
@@ -113,6 +117,7 @@ function TutorWorkspace({
   const [outside, setOutside] = useState<{ topic: string; id: number } | null>(null)
   const [methodQuery, setMethodQuery] = useState('')
   const [assessment, setAssessment] = useState<Assessment | null>(null)
+  const [restarted, setRestarted] = useState('')
   const scroller = useRef<HTMLElement>(null)
   const discuss = useRef<() => void>(null)
   const lock = useRef(false)
@@ -124,6 +129,13 @@ function TutorWorkspace({
   const chats = useRef(new Map<string, { key: string; id: string }>())
   const photos = useRef(new WeakMap<File, string>())
   const course = snapshot?.profile ? (snapshot as Course) : null
+  const savedCheck = course?.checks?.find(
+    row => row.question_id === qid && row.correction?.id !== restarted
+  )
+  const review = assessment ?? savedCheck ?? null
+  const savedSolution = review?.correction
+    ? course?.attempts.find(row => row.review.correction?.id === review.correction?.id)?.solution
+    : undefined
   const updateModel = useCallback((model: TutorModel) => {
     setSnapshot(previous => (previous ? { ...previous, model } : previous))
   }, [])
@@ -323,6 +335,14 @@ function TutorWorkspace({
     )
   }
 
+  async function checkStep(input: CheckInput) {
+    await run(async () => {
+      const result = await api.checkCorrection(input)
+      setAssessment(result)
+      await refresh()
+    }, true)
+  }
+
   async function send(message: string, ai: boolean) {
     if (!course) return false
     const topic = course.current.name
@@ -503,19 +523,22 @@ function TutorWorkspace({
                     questions={course.questions}
                     activeId={qid}
                     onSelect={id => {
+                      if (id === qid && review?.correction) setRestarted(review.correction.id)
                       selectQuestion(id)
                       if (view === 'practice') writeLink(view, current.name, id)
                     }}
                     onSubmit={submit}
-                    assessment={assessment}
+                    assessment={review}
+                    onCheck={checkStep}
+                    onStudy={() => switchView('learn')}
+                    savedSolution={savedSolution}
                     submitting={busy}
                     model={course.model}
                     onModel={chooseModel}
                     onFollow={follow}
                     onUploadPaper={() => openTool('papers')}
                     onDiscuss={
-                      assessment &&
-                      course.attempts[0]?.review.question_id === assessment.question_id
+                      review && course.attempts[0]?.review.question_id === review.question_id
                         ? () => {
                             switchView('chat')
                             discuss.current?.()

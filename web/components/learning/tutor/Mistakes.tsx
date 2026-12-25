@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react'
 import { ArrowRight, ChevronDown, Search } from 'lucide-react'
+import { VerificationSummary } from './CorrectionPanel'
 import type { Mistake } from './course'
 import s from './Tutor.module.css'
 import m from './Mistakes.module.css'
@@ -58,7 +59,7 @@ export function Mistakes({
   const heading = useId()
   const words = normalize(query).trim().split(/\s+/).filter(Boolean)
   const matches = items.filter(item => {
-    const text = normalize(item.topic + ' ' + item.title)
+    const text = normalize(item.topic + ' ' + item.title + ' ' + (item.verification?.method ?? ''))
     return words.every(word => text.includes(word))
   })
   const rows = matches.filter(item => item.corrected === corrected)
@@ -116,7 +117,12 @@ export function Mistakes({
             <ul className={m.list}>
               {rows.slice(0, limit).map(item => {
                 const title = item.title || item.topic
-                const action = corrected ? '再练一次' : '去订正'
+                const action = corrected
+                  ? '再练一次'
+                  : item.verification &&
+                      ['repair', 'transfer', 'reteach'].includes(item.verification.stage)
+                    ? '继续验证'
+                    : '去订正'
                 return (
                   <li key={item.id}>
                     <div className={m.top}>
@@ -137,6 +143,7 @@ export function Mistakes({
                         <ArrowRight size={15} aria-hidden />
                       </button>
                     </div>
+                    {item.verification && <VerificationSummary check={item.verification} />}
                     <Feedback feedback={item.feedback} title={title} />
                   </li>
                 )

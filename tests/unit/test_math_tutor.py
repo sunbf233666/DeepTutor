@@ -507,3 +507,101 @@ def test_image_consent_validation_and_privacy(student, monkeypatch):
     assert not list(registration.vault_root().parent.rglob("*.jpg"))
     monkeypatch.setattr(tutor_image, "MAX_IMAGE_BYTES", 10)
     assert student.post("/course/attempt", data=data, files=files).status_code == 413
+
+
+def _check(client, check, answer="", working="", action="submit", **options):
+    return client.post(
+        "/course/correction",
+        json={
+            "id": check["id"],
+            "revision": check["revision"],
+            "action": action,
+            "answer": answer,
+            "working": working,
+            **options,
+        },
+    )
+
+
+def test_check_stages_persist_and_do_not_leak_answer_or_award_duplicate_credit(student):
+    create(student)
+    key = uid()
+    wrong = attempt(student, "a₆＝5＋6×3＝23\n答案：C", request_id=key).json()
+    assert wrong["verdict"] == "incorrect" and not wrong["steps"]
+    assert wrong["changes"][0]["after"] == 33
+    first = wrong["correction"]
+    assert first["stage"] == "repair" and "5+6" in first["quote"]
+    assert "参考答案为 B" not in json.dumps(store.state(), ensure_ascii=False)
+    assert _check(student, first, action="next").status_code == 409
+    assert _check(student, first, "1/0").status_code == 422
+    assert _check(student, first, "5", score=1).status_code == 422
+    hint = _check(student, first, "6").json()["correction"]
+    assert hint["stage"] == "repair" and hint["repair_errors"] == 1 and not hint["reteach"]
+    assert _check(student, first, "6").json()["correction"] == hint
+    assert _check(student, first, "5").status_code == 409
+    help_ = _check(student, hint, "7").json()["correction"]
+    assert help_["reteach"] and "台阶" in help_["reteach"]
+    one = _check(student, help_, "10/2").json()["correction"]
+    assert one["stage"] == "transfer" and one["work_label"]
+    assert store.state()["checks"][0]["correction"] == one
+    assert store.state()["current"]["mastery"] == 33
+    assert _check(student, one, "42").status_code == 422
+    missed = _check(student, one, "42", "9").json()["correction"]
+    assert missed["stage"] == "reteach" and "结果对了" in missed["feedback"]
+    assert not missed["history"][-1]["method_ok"] and missed["history"][-1]["answer_ok"]
+    assert _check(student, missed, "42", "6").status_code == 409
+    assert not missed["prompt"]
+    second = _check(student, missed, action="next").json()["correction"]
+    assert second["stage"] == "transfer" and second["prompt"] != one["prompt"]
+    assert store.state()["current"]["mastery"] == 33
+    done = _check(student, second, "22", "7").json()
+    assert done["correction"]["stage"] == "passed"
+    assert done["correction"]["change"] == {"name": TOPIC, "before": 33, "after": 50}
+    assert done["steps"] == []  # the original problem still needs an independent retry
+    assert _check(student, second, "22", "7").json() == done
+    assert attempt(student, "C", request_id=key).json() == done
+    assert _check(student, done["correction"], "22", "7").status_code == 409
+    state = store.state()
+    assert state["current"]["attempts"] == 2 and state["current"]["mastery"] == 50
+    assert state["mistakes"][0]["verification"]["stage"] == "passed"
+    assert not state["mistakes"][0]["corrected"]
+    vault = registration.vault_root() / "00 数学学习地图.md"
+    assert "已通过换题" in vault.read_text(encoding="utf-8")
+    retry = attempt(student, "B").json()
+    assert "5 次公差" in "".join(retry["steps"])
+    assert store.state()["mistakes"][0]["corrected"]
+    assert not store.state()["checks"] and store.state()["current"]["mastery"] == 60
+
+
+def test_old_checks_never_score_again_and_recover_after_grade_switch(student):
+    create(student)
+    older = attempt(student).json()["correction"]
+    check = attempt(student, "A").json()["correction"]
+    assert _check(student, older, "5").status_code == 409
+    store.create("我是高一")
+    assert _check(student, check, "5").status_code == 409
+    store.create("我是高二")
+    assert store.state()["checks"][0]["correction"] == check
+    assert _check(student, check, "5").status_code == 200
+
+
+def test_worked_methods_check_api_exact_grade_scope_and_no_score(student):
+    state = student.post("/course/profile", json={"goal": "高二，想学错位相减"}).json()
+    assert state["current"]["name"] == "数列求和"
+    method = state["current"]["lesson"]["guides"][0]
+    assert method["question_id"] == -501
+    assert all(k not in method for k in ("answer", "why", "check"))
+    request = {"topic": "数列求和", "title": method["title"], "answer": "1284/2"}
+    assert student.post("/course/method-check", json=request).json()["correct"]
+    assert not student.post("/course/method-check", json={**request, "answer": "641.99"}).json()[
+        "correct"
+    ]
+    assert (
+        student.post("/course/method-check", json={**request, "answer": "640+2"}).status_code == 422
+    )
+    assert not store.state()["current"]["attempts"] and not store.state()["recent"]
+    topic_file = registration.vault_root() / "知识点/数列求和.md"
+    text = topic_file.read_text("utf-8")
+    assert r"\sum_{k=1}^{n}k\,2^k" in text and "错位相减" in text
+    store.create("我是高一")
+    assert student.post("/course/method-check", json=request).status_code == 422

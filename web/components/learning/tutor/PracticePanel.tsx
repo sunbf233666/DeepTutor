@@ -28,6 +28,8 @@ import { mathImageUrl } from '@/lib/practice-api'
 import { modelButton, modelIdentity } from './course'
 import type { Assessment, PracticePanelProps, TutorQuestion } from './types'
 import { useTutorDrafts, type TutorDrafts } from './useTutorDrafts'
+import { CorrectionPanel } from './CorrectionPanel'
+import { MathText } from './MathText'
 import styles from './PracticePanel.module.css'
 
 const sourceLabels = {
@@ -273,6 +275,9 @@ function Attempt({
   model,
   onSelect,
   onSubmit,
+  onCheck,
+  onStudy,
+  savedSolution,
   onModel,
   submitting,
   assessment,
@@ -379,7 +384,9 @@ function Attempt({
       {result ? (
         <Review
           result={result}
-          solution={solution}
+          solution={savedSolution ?? solution}
+          onCheck={onCheck}
+          onStudy={onStudy}
           photo={visible && image ? photo : null}
           onFollow={onFollow}
           onDiscuss={onDiscuss}
@@ -622,6 +629,8 @@ function Review({
   photo,
   onFollow,
   onDiscuss,
+  onCheck,
+  onStudy,
   retry,
   busy,
 }: {
@@ -630,15 +639,19 @@ function Review({
   photo: Photo | null
   onFollow: PracticePanelProps['onFollow']
   onDiscuss?: PracticePanelProps['onDiscuss']
+  onCheck?: PracticePanelProps['onCheck']
+  onStudy?: PracticePanelProps['onStudy']
   retry: () => void
   busy: boolean
 }) {
-  const { verdict, changes, recommendation } = result
+  const { verdict, changes } = result
+  const check = onCheck ? result.correction : undefined
+  const recommendation = check ? null : result.recommendation
   const pending = verdict === 'ungraded'
   const Icon = verdict === 'correct' ? CircleCheck : pending ? CircleHelp : ScanLine
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    heading.current?.focus()
+    if (!result.correction?.revision) heading.current?.focus()
   }, [result])
 
   return (
@@ -650,7 +663,7 @@ function Review({
           className={verdict === 'correct' ? styles.good : styles.orange}
         >
           <Icon size={19} aria-hidden />
-          {verdicts[verdict]}
+          {check?.stage === 'passed' ? '原题回顾' : verdicts[verdict]}
         </h4>
         <span className={styles.subtle}>{origins[result.source]}</span>
       </div>
@@ -661,18 +674,32 @@ function Review({
           {photo && <PhotoPreview file={photo.file} />}
         </details>
       )}
-      <p className={styles.feedback}>{result.feedback}</p>
+      <p className={styles.feedback}>
+        <MathText text={result.feedback} />
+      </p>
+      {check && onCheck && (
+        <CorrectionPanel
+          key={check.id + '|' + check.revision}
+          check={check}
+          onCheck={onCheck}
+          busy={busy}
+          onStudy={onStudy}
+          retry={retry}
+        />
+      )}
       {result.steps.length > 0 && (
         <ol className={styles.steps}>
           {result.steps.map((step, index) => (
             <li key={index}>
               <span aria-hidden>{index + 1}</span>
-              <p>{step}</p>
+              <p>
+                <MathText text={step} />
+              </p>
             </li>
           ))}
         </ol>
       )}
-      {result.next_hint && (
+      {!check && result.next_hint && (
         <div className={styles.hint}>
           <Lightbulb size={16} aria-hidden />
           <p>{result.next_hint}</p>
@@ -680,7 +707,7 @@ function Review({
       )}
       {!!changes.length && (
         <div aria-label={labels.progress} role="group" className={styles.changes}>
-          <strong>{labels.progress}</strong>
+          <strong>{check ? '原题作答 · ' + labels.progress : labels.progress}</strong>
           {changes.map(({ name, before, after }) => (
             <div key={name}>
               <span>{name}</span>
@@ -700,10 +727,12 @@ function Review({
         </div>
       )}
       <div className={styles.actions}>
-        <button type="button" disabled={busy} onClick={retry} className={styles.outline}>
-          <RotateCcw size={15} aria-hidden />
-          {pending ? labels.edit : labels.retry}
-        </button>
+        {!check && (
+          <button type="button" disabled={busy} onClick={retry} className={styles.outline}>
+            <RotateCcw size={15} aria-hidden />
+            {pending ? labels.edit : labels.retry}
+          </button>
+        )}
         {onDiscuss && !pending && (
           <button type="button" disabled={busy} onClick={onDiscuss} className={styles.outline}>
             <MessageCircle size={15} aria-hidden />

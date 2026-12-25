@@ -221,7 +221,8 @@ def _paper_rows(path: Path, version: tuple, wal_version: tuple | None) -> tuple[
             JOIN questions q ON q.id=i.question_id
             WHERE q.kind IN ('单选题','填空题') AND length(i.png)<=1048576
         """):
-            key = _REVIEWED.get(sha256(png).hexdigest())
+            digest = sha256(png).hexdigest()
+            key = _REVIEWED.get(digest)
             if key and qid in records:
                 answer, explanation, *title = key
                 item = records[qid]
@@ -229,6 +230,7 @@ def _paper_rows(path: Path, version: tuple, wal_version: tuple | None) -> tuple[
                     item.update(source="curated", answer=answer, explanation=explanation)
                     if title:
                         item["title"] = title[0]
+                        item["reviewed_hash"] = digest
         if db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='personal_answer_keys'"
         ).fetchone():

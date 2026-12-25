@@ -1,6 +1,6 @@
 import { apiFetch, apiUrl } from '@/shared/api/client'
 import type { Course, Snapshot } from './course'
-import type { Assessment, Submission, TutorModelChoices } from './types'
+import type { Assessment, CheckInput, Submission, TutorModelChoices } from './types'
 
 const root = '/api/question-notebook/practice/tutor'
 
@@ -34,6 +34,9 @@ const post = (payload: unknown) => ({
 
 export const getCourse = (topic = '', signal?: AbortSignal) =>
   json<Snapshot>(topic ? '?topic=' + encodeURIComponent(topic) : '', { signal })
+
+export const checkCorrection = (payload: CheckInput) =>
+  json<Assessment>('/correction', post(payload))
 
 export const checkMethod = (topic: string, title: string, answer: string) =>
   json<{ correct: boolean; feedback: string }>('/method-check', post({ topic, title, answer }))

@@ -11,7 +11,14 @@ from deeptutor.multi_user.context import get_current_user
 from deeptutor.services.workspace.context import current_workspace_id
 
 from . import tutor_bank as bank
-from . import tutor_coach, tutor_dialogue, tutor_guides, tutor_runtime
+from . import (
+    tutor_coach,
+    tutor_corrections,
+    tutor_dialogue,
+    tutor_guides,
+    tutor_runtime,
+    tutor_step_evidence,
+)
 from . import tutor_plan as plan
 from . import tutor_record as record
 from . import tutor_registration as registration
@@ -116,6 +123,7 @@ def state(topic: str = "") -> dict:
             "recommendation": plan.recommend(topics, questions, tried, name, last=last),
             "history": record.messages(db, name),
             "attempts": record.attempts(db, [name]),
+            "checks": record.current_checks(db, {q["id"] for q in questions if name in q["tags"]}),
             "recent": recent,
             "mistakes": record.mistakes(db, topics, questions),
         }
@@ -260,17 +268,29 @@ def _finish_attempt(
             last=qid,
             evidence=grade["evidence"],
         )
-        result = {k: v for k, v in grade.items() if k != "evidence"}
+        result = {k: grade[k] for k in ("verdict", "feedback", "steps", "next_hint", "source")}
         result.update(question_id=qid, changes=changes, recommendation=route)
-        db.execute(
+        attempt = db.execute(
             """INSERT INTO attempts(request_id,topic,question_id,title,solution,has_image,review)
             VALUES(?,?,?,?,?,?,?)""",
             (request_id, topic, qid, question["title"], solution, has_image, record.encode(result)),
         )
+        tutor_corrections.begin(db, attempt.lastrowid, question, grade, result)
         db.execute("UPDATE profile SET focus=? WHERE id=1", (topic,))
     if changes:
         _sync()
     return result
+
+
+def check_correction(key: str, revision: int, action: str, answer: str, working: str) -> dict:
+    with record.connect(write=True) as db:
+        names = {t["name"] for t in bank.curriculum(_profile(db)["grade"])}
+        review, changed = tutor_corrections.advance(
+            db, bank.questions(), names, key, revision, action, answer, working
+        )
+    if changed:
+        _sync()
+    return review
 
 
 async def submit(
@@ -309,6 +329,8 @@ async def submit(
         result = await tutor_coach.assess_solution(
             question=question, solution=solution, image=image, use_ai=use_ai
         )
+    if not image and not use_ai:
+        result = tutor_step_evidence.refine(question, solution, result)
     return await asyncio.to_thread(
         _finish_attempt, topic, request_id, question, solution, bool(image), result
     )

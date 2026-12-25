@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
@@ -25,6 +26,15 @@ _PRIVATE = {"Cache-Control": "private, no-store"}
 class TutorProfile(BaseModel):
     model_config = ConfigDict(extra="forbid")
     goal: str = Field(min_length=1, max_length=240)
+
+
+class CorrectionCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    revision: int = Field(ge=0, le=2147483647, strict=True)
+    action: Literal["submit", "next"] = "submit"
+    answer: str = Field(default="", max_length=100)
+    working: str = Field(default="", max_length=100)
 
 
 class MethodCheck(BaseModel):
@@ -111,6 +121,15 @@ def edit_math_note(payload: TutorNote):
     with _errors():
         tutor_store.save_note(payload.topic, payload.text, payload.previous)
         return {"saved": True}
+
+
+@router.post("/correction")
+def check_correction(payload: CorrectionCheck, response: Response):
+    response.headers.update(_PRIVATE)
+    with _errors():
+        return tutor_store.check_correction(
+            str(payload.id), payload.revision, payload.action, payload.answer, payload.working
+        )
 
 
 @router.post("/method-check")

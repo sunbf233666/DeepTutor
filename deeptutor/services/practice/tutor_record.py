@@ -84,15 +84,31 @@ CREATE TABLE IF NOT EXISTS tutor_model (
 """
 
 
+_CHECK_SCHEMA = """
+CREATE TABLE IF NOT EXISTS tutor_corrections (
+    id TEXT PRIMARY KEY,
+    attempt INTEGER NOT NULL UNIQUE REFERENCES attempts(id),
+    question_id INTEGER NOT NULL,
+    plan TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0,
+    last_input TEXT,
+    credited INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS tutor_correction_question ON tutor_corrections(question_id);
+"""
+
+
 @contextmanager
 def connect(*, write: bool = False):
     db = sqlite3.connect(_storage(), timeout=15)
     db.row_factory = sqlite3.Row
     try:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version < 2:
-            schema = (_SCHEMA if version == 0 else "") + _MODEL_SCHEMA
-            db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version=2;\nCOMMIT;")
+        if version < 3:
+            schema = (_SCHEMA if version == 0 else "") + (_MODEL_SCHEMA if version < 2 else "")
+            db.executescript(
+                "BEGIN IMMEDIATE;\n" + schema + _CHECK_SCHEMA + "\nPRAGMA user_version=3;\nCOMMIT;"
+            )
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield db
         db.commit()
@@ -204,6 +220,24 @@ def attempts(db, topics: list[str], limit: int = 20) -> list[dict]:
     ]
 
 
+def correction_status(check: dict) -> dict:
+    return {k: check[k] for k in ("stage", "method", "repair_errors", "transfer_errors", "origin")}
+
+
+def current_checks(db, question_ids: set[int]) -> list[dict]:
+    """Resume the latest verification, even beyond the 20-item feed."""
+    rows = db.execute("""
+        SELECT a.question_id,a.review
+        FROM tutor_corrections c JOIN attempts a ON a.id=c.attempt
+        WHERE NOT EXISTS (
+            SELECT 1 FROM attempts b WHERE b.question_id=a.question_id AND b.id>a.id
+            AND json_extract(b.review, '$.verdict') IN ('incorrect','partial','correct')
+        )
+        ORDER BY a.id DESC
+    """)
+    return [json.loads(row["review"]) for row in rows if row["question_id"] in question_ids]
+
+
 def mistakes(db, topics: list[dict], questions: list[dict]) -> list[dict]:
     """One entry per available exercise, retaining only the latest missed feedback.
 
@@ -258,6 +292,11 @@ def mistakes(db, topics: list[dict], questions: list[dict]) -> list[dict]:
                 "feedback": review["feedback"][:500],
                 "misses": row["misses"],
                 "corrected": bool(row["corrected"]),
+                **(
+                    {"verification": correction_status(review["correction"])}
+                    if "correction" in review
+                    else {}
+                ),
             }
         )
     return result

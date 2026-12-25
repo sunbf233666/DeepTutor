@@ -9,6 +9,9 @@
   line-height: 1.3;
 }
 .expression :global(.katex) {
+  /* Radical overbars overshoot their advance width by a couple of pixels. */
+  display: inline-block;
+  padding-inline-end: 0.22em;
   font-size: 1.1em;
 }
 .choices,

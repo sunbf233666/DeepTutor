@@ -325,7 +325,8 @@ async def _revisit(
     verified = review["source"] == "verified"
     # Local answer checking never evaluated steps. A photo can support the
     # original vision review, but is not available to this conversation.
-    diagnosed = not verified and bool(work or latest.get("has_image"))
+    cited = (review.get("correction") or {}).get("quote")
+    diagnosed = bool(cited or (not verified and (work or latest.get("has_image"))))
     feedback = _review_text(review.get("feedback"))
     steps = [_review_text(line) for line in (review.get("steps") or [])[:6]]
     steps = [line for line in steps if line]
@@ -342,6 +343,22 @@ async def _revisit(
                 feedback += "参考思路：" + steps[1]
         addition, status = _append(topic, f"「{title}」{feedback}", True, False)
         return _response(topic, status, addition)
+
+    check = review.get("correction")
+    if check and check["stage"] in {"repair", "transfer", "reteach"}:
+        prompt = check.get("prompt") or "请回到“练一练”看补讲，再换一道新题。"
+        if verified and not cited and not _HINT.search(message):
+            reason = "只核对了最终答案，无法确定哪一步出错。"
+        elif verified and not cited:
+            reason = (
+                "先画出从首项到目标项的点，数一数相邻点之间有几段。"
+                if "间隔" in check["method"]
+                else hint
+            )
+        else:
+            reason = feedback
+        focus = "核对间隔" if "间隔" in check["method"] else check["method"]
+        return _response(topic, heading + reason + "\n" + " · ".join([focus, prompt]))
 
     wants_hint = bool(_HINT.search(message))
     intervals = topic["name"] in {"等差数列", "等比数列", "数列通项"} and re.search(

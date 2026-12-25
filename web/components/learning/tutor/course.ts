@@ -1,4 +1,4 @@
-import type { Assessment, Recommendation, TutorModel, TutorQuestion } from './types'
+import type { Assessment, CheckSummary, Recommendation, TutorModel, TutorQuestion } from './types'
 
 export function methodKey(value: string) {
   return value
@@ -63,6 +63,7 @@ export type Attempt = {
 }
 
 export type Mistake = {
+  verification?: CheckSummary
   id: number
   title: string
   topic: string
@@ -96,6 +97,7 @@ export type Course = Base & {
   recommendation: Recommendation | null
   mistakes: Mistake[]
   attempts: Attempt[]
+  checks?: Assessment[]
   recent: Attempt[]
 }
 

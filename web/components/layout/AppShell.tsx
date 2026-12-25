@@ -155,7 +155,8 @@ export default function AppShell({ sidebar, pageBar, children, homeHref = "/" }:
             </div>
           </PageChromeProvider>
         </main>
-        <ModelGoPromoCard />
+        {/* Keep the independent answer fields and the student's own model picker unobstructed. */}
+        {pathname !== "/learning/tutor" && <ModelGoPromoCard />}
       </div>
     </SidebarDrawerContext.Provider>
   );

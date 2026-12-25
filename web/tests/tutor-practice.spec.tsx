@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PracticePanel } from '@/components/learning/tutor/PracticePanel'
 import type {
   Assessment,
+  Correction,
   PracticePanelProps,
   TutorQuestion,
 } from '@/components/learning/tutor/types'
@@ -519,4 +520,118 @@ it('drops the blob URL while another panel is visible and only submits after an 
     use_ai: true,
     model_revision: props.model.revision,
   })
+})
+
+const fix: Correction = {
+  id: 'check-1',
+  revision: 0,
+  stage: 'repair',
+  topic: '等差数列',
+  method: '数清间隔',
+  origin: 'reviewed',
+  prompt: '首项之后增加了几次？',
+  quote: '用了六次',
+  quote_source: 'image',
+  repair_errors: 0,
+  transfer_errors: 0,
+  feedback: '请先订正这一行',
+  reteach: '',
+  work_label: '',
+  history: [],
+  change: null,
+}
+function reviewFor(correction: Correction): Assessment {
+  return { ...result, verdict: 'incorrect', steps: [], correction }
+}
+
+it('gates choices behind an exact repair and completely new transfer with a separate working field', async () => {
+  const onCheck = vi.fn().mockResolvedValue(undefined)
+  const { update, props } = setup({
+    assessment: reviewFor(fix),
+    onCheck,
+    savedSolution: '先前的作答',
+  })
+  expect(screen.getByText('先前的作答')).toBeInTheDocument()
+  expect(screen.getByText('用了六次')).toBeInTheDocument()
+  expect(screen.queryByText(/练推荐题|重新作答/)).toBeNull()
+  expect(button('检查这一步')).toBeDisabled()
+  change(screen.getByLabelText('这一步的答案'), '5')
+  await submit('检查这一步')
+  expect(onCheck).toHaveBeenCalledWith({
+    id: fix.id,
+    revision: 0,
+    action: 'submit',
+    answer: '5',
+    working: '',
+  })
+  const transfer: Correction = {
+    ...fix,
+    stage: 'transfer',
+    prompt: '从第 3 站到第 9 站用了多久？',
+    revision: 1,
+    work_label: '经历几个间隔',
+  }
+  update({ assessment: reviewFor(transfer) })
+  expect(screen.queryByText('用了六次')).toBeNull()
+  change(screen.getByLabelText('换题答案'), '42')
+  expect(button('检验新题')).toBeDisabled()
+  change(screen.getByLabelText('经历几个间隔'), '9')
+  await submit('检验新题')
+  expect(onCheck).toHaveBeenLastCalledWith({
+    id: fix.id,
+    revision: 1,
+    action: 'submit',
+    answer: '42',
+    working: '9',
+  })
+  update({
+    assessment: reviewFor({
+      ...transfer,
+      stage: 'reteach',
+      revision: 2,
+      transfer_errors: 1,
+      prompt: '',
+      reteach: '先减起点编号',
+      feedback: '结果对了，但间隔还没对',
+    }),
+  })
+  expect(screen.getByText('先减起点编号')).toBeInTheDocument()
+  expect(screen.queryByLabelText('换题答案')).toBeNull()
+  await submit('换一道新题再测')
+  expect(onCheck).toHaveBeenLastCalledWith({
+    id: fix.id,
+    revision: 2,
+    action: 'next',
+    answer: '',
+    working: '',
+  })
+  update({ assessment: reviewFor({ ...transfer, revision: 3, prompt: '新题面' }) })
+  expect(screen.getByLabelText('经历几个间隔')).toHaveValue('')
+  expect(screen.getByLabelText('换题答案')).toHaveValue('')
+  update({
+    assessment: reviewFor({
+      ...transfer,
+      stage: 'passed',
+      revision: 4,
+      change: { name: '等差数列', before: 33, after: 50 },
+    }),
+  })
+  expect(screen.getByText(/换题通过.*33% → 50%/)).toBeInTheDocument()
+  await submit('回原题独立订正')
+  expect(props.onSelect).toHaveBeenCalledWith(-1)
+})
+
+it('retains an invalid input for correction and does not call a provider when practising', async () => {
+  const onCheck = vi.fn().mockRejectedValue(new Error('只填准确数值'))
+  const onStudy = vi.fn()
+  const { props, update } = setup({ assessment: reviewFor(fix), onCheck, onStudy })
+  change(screen.getByLabelText('这一步的答案'), '1/0')
+  await submit('检查这一步')
+  expect(screen.getByRole('alert')).toHaveTextContent('只填准确数值')
+  expect(screen.getByLabelText('这一步的答案')).toHaveValue('1/0')
+  expect(props.onSubmit).not.toHaveBeenCalled()
+  update({ assessment: reviewFor({ ...fix, stage: 'review', revision: 6, transfer_errors: 2 }) })
+  expect(screen.getByText('这一步还需要巩固')).toBeInTheDocument()
+  await submit('回知识卡补学')
+  expect(onStudy).toHaveBeenCalledOnce()
 })

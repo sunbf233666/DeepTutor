@@ -1,0 +1,189 @@
+.panel {
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(14px, 2.6cqw, 24px);
+  background: var(--sheet);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+.panel h4 {
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.45;
+  outline: none;
+}
+.panel[data-good='true'] {
+  background: var(--tint);
+}
+.panel > button {
+  justify-self: start;
+}
+.progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  color: var(--tutor-muted);
+}
+.progress li {
+  border-bottom: 3px solid var(--line);
+  font-size: 13px;
+  font-weight: 570;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 12px;
+}
+.progress li > span {
+  background: var(--field);
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.progress li[aria-current],
+.progress li[data-done='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.progress li[aria-current] > span,
+.progress li[data-done='true'] > span {
+  background: var(--accent);
+  color: var(--field);
+}
+.caption,
+.fields,
+.summary {
+  display: flex;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.caption {
+  justify-content: space-between;
+}
+.caption,
+.form small,
+.history,
+.summary {
+  color: var(--tutor-muted);
+  font-size: 13px;
+}
+.caption > span:first-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+.quote {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  margin: 0;
+  border-left: 2px solid var(--citrus);
+  padding: 8px 12px;
+}
+.quote svg {
+  margin-top: 4px;
+  color: var(--bronze);
+}
+.quote strong {
+  color: var(--bronze);
+  font-size: 13px;
+}
+.form {
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  border-radius: 12px;
+  background: var(--paper);
+}
+.form > strong {
+  font-size: 15px;
+  font-weight: 580;
+}
+.fields {
+  align-items: flex-end;
+}
+.fields label {
+  flex: 1 1 145px;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.fields input {
+  padding: 8px 11px;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--field);
+  font-size: 15px;
+}
+.fields button {
+  min-height: 42px;
+}
+.reteach {
+  padding: 14px;
+  background: var(--warm);
+  border-radius: 12px;
+}
+.reteach strong,
+.history summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.reteach strong {
+  color: var(--bronze);
+  margin-bottom: 6px;
+}
+.history summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.history > div {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 8px;
+}
+.error,
+.summary strong {
+  color: var(--bronze);
+}
+.gain,
+.summary[data-good='true'] strong {
+  color: var(--accent);
+}
+.gain {
+  font-weight: 650;
+}
+.summary {
+  margin-block: 8px !important;
+}
+@container tutor (max-width: 680px) {
+  .progress li {
+    flex-direction: column;
+    align-items: flex-start;
+    font-size: 12px;
+  }
+  .fields button {
+    width: 100%;
+    justify-content: center;
+  }
+  .form {
+    padding: 12px;
+  }
+}

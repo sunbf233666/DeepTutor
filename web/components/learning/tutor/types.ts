@@ -36,7 +36,49 @@ export type Recommendation = {
   reason: string
 }
 
+export type CheckStage = 'repair' | 'transfer' | 'reteach' | 'review' | 'passed'
+
+export type CheckSummary = {
+  method: string
+  stage: CheckStage
+  origin: 'reviewed' | 'model' | 'topic'
+  repair_errors: number
+  transfer_errors: number
+}
+
+export type Correction = CheckSummary & {
+  id: string
+  revision: number
+  topic: string
+  quote: string
+  quote_source: string
+  prompt: string
+  work_label: string
+  feedback: string
+  reteach: string
+  history: {
+    stage: CheckStage
+    prompt: string
+    answer: string
+    working: string
+    work_label: string
+    correct: boolean
+    method_ok: boolean | null
+    answer_ok: boolean
+  }[]
+  change: { name: string; before: number | null; after: number } | null
+}
+
+export type CheckInput = {
+  id: string
+  revision: number
+  action: 'submit' | 'next'
+  answer: string
+  working: string
+}
+
 export type Assessment = {
+  correction?: Correction
   question_id: number
   verdict: 'correct' | 'partial' | 'incorrect' | 'ungraded'
   feedback: string
@@ -60,6 +102,9 @@ export type PracticePanelProps = {
   activeId: number | null
   onSelect: (id: number) => void
   onSubmit: (input: Submission) => Promise<void>
+  onCheck?: (input: CheckInput) => Promise<void>
+  onStudy?: () => void
+  savedSolution?: string
   assessment: Assessment | null
   submitting: boolean
   model: TutorModel

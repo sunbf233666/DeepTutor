@@ -183,8 +183,14 @@ final_answer 只抄录学生解答图或作答文字中唯一、清楚的最终�
 source 分别为 text 或 image。不同知识点需不同证据，仅有最终答案只评首个知识点。
 部分正确或错误必须指出未得满分的证据。若不能确定哪一步失分且没有可核对的结果，返回 ungraded。
 score 范围 0 到 1，表示该步骤的得分比例。缺少证据的知识点省略，ungraded 的 evidence 为空。
-格式 {"verdict":"partial","final_answer":null,"feedback":"简评","steps":["步骤点评"],"next_hint":"具体提示",
-"evidence":[{"topic":"题目已有标签","score":0.5,"source":"text","quote":"学生原句"}]}"""
+只在学生有明确的错误推导时，额外返回 repair 对象，对准首个未得满分的算式。无可靠数值检验办法时填 null。
+不在 feedback、题面或 hint 中给出正确答案。每个问题只问一个数值，answer 使用整数、有限小数或 a/b。计算后复核。
+repair 的 topic 与 quote 必须原样来自同一条失分 evidence。step 对原题只追问该步，variants 恰好两题，
+两题用相同方法，改变条件和题面，不可简单复述原题。reteach 用第三个小例子分步解释，不写待答题答案。
+repair 结构 {"topic":"知识点","quote":"错误算式","method":"具体方法","step":{"prompt":"该步问题","answer":"数值","why":"验算过程"},
+"hint":"不含答案的提示","reteach":"另一例的逐步说明","variants":[{"prompt":"第一题","answer":"数值","why":"过程"},{"prompt":"第二题","answer":"数值","why":"过程"}]}。
+主对象格式 {"verdict":"partial","final_answer":null,"feedback":"简评","steps":["步骤点评"],"next_hint":"具体提示",
+"evidence":[{"topic":"题目已有标签","score":0.5,"source":"text","quote":"学生原句"}],"repair":null}"""
 
 _Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
@@ -207,6 +213,9 @@ class _Review(BaseModel):
     steps: list[_Line] = Field(max_length=6)
     next_hint: _Line
     evidence: list[_Evidence] = Field(max_length=3)
+    # This proposal is validated separately. A poor practice suggestion must
+    # never alter an otherwise supported assessment or become a score.
+    repair: dict | None = None
 
 
 def _copied_from_last_line(solution: str, answer: str) -> bool:
@@ -306,6 +315,26 @@ def _assessment(review: _Review, question: dict, solution: str, image: bool) -> 
         "source": "model",
         "evidence": evidence,
     }
+    if review.verdict in {"incorrect", "partial"}:
+        error = next(
+            (
+                e
+                for e in review.evidence
+                if e.score < 1
+                and not _result_only(e.quote.translate(_FULL_WIDTH))
+                and len(e.quote.strip()) >= 2
+                and (
+                    e.source == "image"
+                    or any(
+                        "".join(e.quote.translate(_FULL_WIDTH).split()) in line for line in steps
+                    )
+                )
+            ),
+            None,
+        )
+        if error:
+            result["missed_step"] = error.model_dump()
+            result["proposal"] = review.repair
     return _check_transcription(review, question, solution, image, final, result)
 
 

@@ -107,6 +107,18 @@ def _mistake_line(item: dict, url: str, *, show_topic: bool) -> str:
     summary = _excerpt(item["feedback"], 100)
     topic = f"{_wiki(name)}　·　" if show_topic else ""
     line = f"- {topic}[{title}]({link})　·　失分 {item['misses']} 次"
+    verification = item.get("verification")
+    if verification:
+        step = verification["stage"]
+        status = {
+            "repair": "关键步待订正",
+            "transfer": "关键步已订正，待换题",
+            "reteach": "换题未通过，补讲后再测",
+            "review": "需补学，未通过换题",
+            "passed": "已通过换题" if verification["origin"] != "topic" else "已完成同知识点自测",
+        }[step]
+        method = _excerpt(verification["method"], 70)
+        line += f"\n  - {method} · {status} · 原题步骤失误 {verification['repair_errors']} 次，换题失误 {verification['transfer_errors']} 次"
     return line + (f"\n  - {summary}" if summary else "")
 
 
