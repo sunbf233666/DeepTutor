@@ -102,7 +102,9 @@ def repo(tmp_path, monkeypatch):
     )
     # The synthetic "new" modules are not executable course sources. Test
     # the real isolated builder separately below, never execute the fixture.
-    monkeypatch.setattr(opc, "_handbook", lambda *args: b"<!doctype html><p>offline book</p>")
+    monkeypatch.setattr(
+        opc, "_handbook", lambda *args: {opc.HANDBOOK: b"<!doctype html><p>offline book</p>"}
+    )
     monkeypatch.setattr(opc, "UPSTREAM", upstream)
     monkeypatch.setattr(opc, "ROOT", root)
     return root
@@ -167,6 +169,7 @@ def test_reproduction_checks_every_entry_and_ignores_checkout_edits(repo, tmp_pa
         assert archive.getinfo("DeepTutor/" + ENTRY).comment.startswith(b"Added")
         assert not archive.getinfo("DeepTutor/" + UNCHANGED).comment
         assert archive.read(opc.SAMPLES + "2026（高二数学随堂小测）.pdf").startswith(b"%PDF-")
+        assert archive.read(opc.SAMPLES + "2026（高中数学跨章节小测）.pdf").startswith(b"%PDF-")
         with Image.open(BytesIO(archive.read(opc.SAMPLES + "第一题示例解答.jpg"))) as sample:
             assert sample.format == "JPEG" and sample.size == (1100, 495)
             assert not sample.getexif()
@@ -328,8 +331,12 @@ def test_real_course_viewer_is_generated_from_isolated_reviewed_inputs(tmp_path,
     assert not list(tmp_path.iterdir())
     if not (opc.ROOT / "web/node_modules/katex/dist/katex.min.js").is_file():
         pytest.skip("install web dependencies to run the isolated offline viewer smoke test")
-    page = opc._handbook(opc.ROOT, files, tmp_path)
+    pages = opc._handbook(opc.ROOT, files, tmp_path)
+    page = pages[opc.HANDBOOK]
     assert page == handbook.build_handbook()
+    assert pages["打开体验.html"] == handbook.build_experience()
+    assert b'id="offline-course"' in pages["打开体验.html"]
+    assert "向量数量积".encode() in pages["打开体验.html"]
     assert b"data:font/woff2" in page and "二次错位相减".encode() in page
     assert set(opc.HANDBOOK_FILES) <= opc.TUTOR
     monkeypatch.setattr(opc, "KATEX_SHA256", "unreviewed")

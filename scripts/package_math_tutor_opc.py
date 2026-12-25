@@ -31,7 +31,7 @@ LIMIT = 256_000_000
 FILE_LIMIT = 2_000_000
 GENERATOR = "scripts/prepare_math_tutor_demo.py"
 # Only run this reviewed version of the deterministic, sample-only generator.
-GENERATOR_SHA256 = "c65b3b360fc07abb341ae196af3eb5b2e505a41c087ba79b61bfaccc696adfcf"
+GENERATOR_SHA256 = "55cafa9597a25370160f5c57fa82f7881e11e6a35787fa3f7552135ca417dcca"
 SAMPLES = "教材资源/家教演示样卷/"
 HANDBOOK = "高中数学复习手册.html"
 HANDBOOK_GENERATOR = "scripts/build_math_tutor_handbook.py"
@@ -40,15 +40,19 @@ HANDBOOK_TEMPLATE = "scripts/resources/math_tutor_handbook.zh-CN.html"
 HANDBOOK_FILES = {
     HANDBOOK_GENERATOR,
     HANDBOOK_TEMPLATE,
+    "scripts/resources/math_tutor_errors.zh-CN.json",
     "examples/math-tutor-opc/index.html",
     *(
         "deeptutor/services/practice/" + module + ".py"
         for module in """exam_schema tutor_coach tutor_guide_types tutor_guides
         tutor_guides_conics tutor_guides_sequences tutor_guides_advanced tutor_guides_core
-        tutor_method_drills tutor_drills tutor_lessons""".split()
+        tutor_guides_required_one tutor_guides_required_two tutor_guides_elective
+        tutor_method_drills tutor_drills tutor_mandatory_drills tutor_review_drills tutor_lessons
+        tutor_workings_core tutor_workings_advanced tutor_workings_reviewed
+        tutor_repairs_core tutor_repairs_advanced tutor_repairs_focus""".split()
     ),
 }
-HANDBOOK_SHA256 = "8773acc3082aaec39e5f25c1d355f23a9a704e029fe1d2348ad819b0c150030e"
+HANDBOOK_SHA256 = "13cea36c6d720f335a67911b9aa4c2bb44b4b1bfe697e8a338f007c311b1418e"
 KATEX_SHA256 = "3d6c2bc1889f3ce4791fec1ff49667fa9239eece3c4f8ff99e557e28713531b6"
 
 REPORT_NAME = "小浣熊创作记录/公交时刻表里的等差数列.png"
@@ -134,7 +138,7 @@ TUTOR.update(
     for name in """exam_bank exam_pdf exam_schema exam_sources exam_topics
     tutor_bank tutor_coach tutor_dialogue tutor_drills tutor_image tutor_lessons
     tutor_corrections tutor_repairs tutor_repairs_advanced tutor_repairs_core tutor_repairs_focus
-    tutor_repairs_reviewed tutor_step_evidence tutor_uploaded_repairs
+    tutor_repairs_reviewed tutor_step_evidence tutor_uploaded_repairs tutor_evidence_core tutor_evidence_advanced
     tutor_mandatory_drills tutor_plan tutor_readings tutor_record tutor_registration
     tutor_review_drills tutor_runtime tutor_store tutor_topics tutor_vault tutor_vault_pages""".split()
 )
@@ -151,7 +155,8 @@ TUTOR.update(
 TUTOR.update(
     "tests/unit/test_tutor_" + name + ".py"
     for name in """bank coach conflicts corrections dialogue drills guides lessons mandatory_drills readings
-    registration review_drills runtime vault""".split()
+    registration review_drills runtime vault guides_required_one guides_required_two guides_elective
+    evidence_advanced evidence_core workings_core workings_advanced workings_reviewed uploaded_repairs""".split()
 )
 TUTOR.update(
     "web/tests/" + name + ".spec.tsx"
@@ -306,12 +311,13 @@ def _samples(generator: bytes, folder: Path) -> dict[str, bytes]:
     if sha256(generator).hexdigest() != GENERATOR_SHA256:
         raise PackageError("样卷生成脚本与已审核版本不同，请核对后更新脚本校验值。")
     # Use only the committed script, not an import from the current checkout.
-    # Calling its two in-memory generators avoids touching any local packet.
+    # The in-memory generators never read a student or an existing local packet.
     (folder / "generator.py").write_bytes(generator)
     driver = (
         "import runpy; from pathlib import Path\n"
         "g = runpy.run_path('generator.py')\n"
         "Path('paper.pdf').write_bytes(g['make_paper']())\n"
+        "Path('cross.pdf').write_bytes(g['make_cross_paper']())\n"
         "Path('solution.jpg').write_bytes(g['make_solution']())\n"
         "Path('mistake.jpg').write_bytes(g['make_solution'](mistaken=True))\n"
     )
@@ -321,16 +327,20 @@ def _samples(generator: bytes, folder: Path) -> dict[str, bytes]:
     if result.returncode:
         raise PackageError("无法生成示例材料。请用安装了 Pillow 和 ReportLab 的项目 Python 环境。")
     paper = (folder / "paper.pdf").read_bytes()
+    cross = (folder / "cross.pdf").read_bytes()
     photo = (folder / "solution.jpg").read_bytes()
     mistake = (folder / "mistake.jpg").read_bytes()
     if (
         not paper.startswith(b"%PDF-")
+        or not cross.startswith(b"%PDF-")
+        or paper == cross
         or photo == mistake
         or not all(image.startswith(b"\xff\xd8\xff") for image in (photo, mistake))
     ):
         raise PackageError("样卷或示例解答格式异常。")
     return {
         SAMPLES + "2026（高二数学随堂小测）.pdf": paper,
+        SAMPLES + "2026（高中数学跨章节小测）.pdf": cross,
         SAMPLES + "第一题示例解答.jpg": photo,
         SAMPLES + "第一题待订正.jpg": mistake,
     }
@@ -363,7 +373,7 @@ def _katex_assets(root: Path) -> dict[str, bytes]:
     return library
 
 
-def _handbook(root: Path, files: dict[str, bytes], work: Path) -> bytes:
+def _handbook(root: Path, files: dict[str, bytes], work: Path) -> dict[str, bytes]:
     inputs = {name: files[name] for name in HANDBOOK_FILES}
     if _digest(inputs) != HANDBOOK_SHA256:
         raise PackageError("手册生成器或课程与已审核版本不同，请复核源码后更新校验值。")
@@ -377,22 +387,38 @@ def _handbook(root: Path, files: dict[str, bytes], work: Path) -> bytes:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(content)
     result = subprocess.run(
-        [sys.executable, "-I", "-B", "-X", "utf8", HANDBOOK_GENERATOR, "--output", "book.html"],
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-X",
+            "utf8",
+            HANDBOOK_GENERATOR,
+            "--output",
+            "book.html",
+            "--demo-output",
+            "practice.html",
+        ],
         cwd=snapshot,
         capture_output=True,
     )
     if result.returncode:
         raise PackageError("手册生成失败，请用安装项目依赖的 Python 运行。")
-    page = (snapshot / "book.html").read_bytes()
-    if (
-        len(page) > FILE_LIMIT
-        or not page.startswith(b"<!doctype html>")
-        or b"data:font/woff2;base64," not in page
-        or b"@@COURSE@@" in page
-        or _PRIVATE.search(page)
-    ):
-        raise PackageError("复习手册未通过大小、离线资源或隐私检查。")
-    return page
+    output = {
+        HANDBOOK: (snapshot / "book.html").read_bytes(),
+        "打开体验.html": (snapshot / "practice.html").read_bytes(),
+    }
+    for name, page in output.items():
+        if (
+            len(page) > FILE_LIMIT
+            or not page.startswith(b"<!doctype html>")
+            or b"data:font/woff2;base64," not in page
+            or b"@@COURSE@@" in page
+            or b"<!-- OFFLINE COURSE -->" in page
+            or _PRIVATE.search(page)
+        ):
+            raise PackageError(f"{name} 未通过大小、离线资源或隐私检查。")
+    return output
 
 
 def _provenance(commit: str, changes: dict[str, str]) -> bytes:
@@ -408,8 +434,8 @@ def _provenance(commit: str, changes: dict[str, str]) -> bytes:
         "- 许可证与引用见 DeepTutor/LICENSE、DeepTutor/THIRD_PARTY_NOTICES.md 和 DeepTutor/CITATION.cff。",
         "- 服务商图标用于标识对应产品。Llama.cpp 标志来自 [ggml-org/llama.brand]"
         "(https://github.com/ggml-org/llama.brand)，授权条款与来源见 DeepTutor/web/public/provider-icons/。",
-        "- 根目录的体验页和说明复制自本次提交。样卷及正误两张解答图由项目脚本生成。"
-        "高中数学复习手册由本次提交的课程生成，嵌入 KaTeX 0.16.27 的脚本、样式与字体，许可证见手册页尾。"
+        "- 根目录说明复制自本次提交。两份原创样卷及正误两张解答图由脚本生成。"
+        "高中数学复习手册和练习页由本次提交的课程生成，均嵌入 KaTeX 0.16.27 的脚本、样式、字体和许可证。"
         "教材与教辅目录参见课程依据与参考书目.md。",
         "压缩包只选取运行、构建、验证和说明所需的部分文件，不包含项目历史。",
         "",
@@ -563,7 +589,7 @@ def package(
         payload.update({dest: files[src] for src, dest in COVERS.items() if src in files})
         payload.update(_samples(files[GENERATOR], work))
         if HANDBOOK_FILES <= files.keys():
-            payload[HANDBOOK] = _handbook(root, files, work)
+            payload.update(_handbook(root, files, work))
         if report is not None:
             payload[REPORT_NAME] = report
         payload["来源与修改说明.md"] = _provenance(commit, changes)
