@@ -19,6 +19,7 @@ from reportlab.pdfgen import canvas
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = "2026（高二数学随堂小测）.pdf"
+CROSS_PAPER = "2026（高中数学跨章节小测）.pdf"
 SOLUTION = "第一题示例解答.jpg"
 MISTAKE = "第一题待订正.jpg"
 GUIDE = "比赛演示卡.html"
@@ -66,6 +67,57 @@ def make_paper() -> bytes:
     line(46, 490, "3. 已知等比数列的首项为 3，公比为 2，则第 5 项为 __________ 。")
     line(46, 587, "三、解答题", 16, "#14715e")
     line(46, 624, "4. 已知函数 f(x) = x^3 - 3x，请用导数研究它的单调性。")
+    c.showPage()
+    c.save()
+    return buffer.getvalue()
+
+
+def make_cross_paper() -> bytes:
+    """One text-layer page for the ten cross-topic local correction examples."""
+    questions = (
+        "已知向量 a=(2,3)，b=(4,5)，则向量 a 与 b 的数量积为 ______。",
+        "已知二次函数 f(x)=2x^2+3x+1，则 f(4)=______。",
+        "已知复数 z=5+12i，则该复数的模为 ______。",
+        "已知三棱锥的底面积为 18，高为 7，则该三棱锥的体积为 ______。",
+        "甲组 12 人的平均分为 70，乙组 8 人的平均分为 85，则两组全部成绩的平均数为 ______。",
+        "从 8 名不同的学生中选出 3 人组成小组，不计顺序，选法总数为 ______。",
+        "从 7 名不同的学生中选出 3 人排成一列，排列总数为 ______。",
+        "已知函数 f(x)=3x^2+2x+5，则在 x=4 处的导数为 ______。",
+        "在 40 个等可能的结果中，仅甲发生的有 15 个，甲乙同时发生的有 9 个，\n"
+        "则甲发生时乙发生的条件概率为 ______。",
+        "已知一组数据为 1，3，5，7，则这组数据的方差为 ______。",
+    )
+    buffer = BytesIO()
+    pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+    c = canvas.Canvas(buffer, pagesize=A4, invariant=1)
+    c.setTitle("高中数学跨章节小测")
+    c.setAuthor("DeepTutor")
+    width, height = A4
+    left, right = 46, width - 46
+    c.setFillColor(HexColor("#14715e"))
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(left, height - 55, "DeepTutor   /   2026")
+    c.setFillColor(HexColor("#183a32"))
+    c.setFont("STSong-Light", 26)
+    c.drawString(left, height - 96, "高中数学跨章节小测")
+    c.setFillColor(HexColor("#587269"))
+    c.setFont("STSong-Light", 12)
+    c.drawRightString(right, height - 94, "原创练习     ·     建议用时  15  分钟")
+    c.setStrokeColor(HexColor("#bccfc4"))
+    c.line(left, height - 116, right, height - 116)
+    c.setFillColor(HexColor("#14715e"))
+    c.setFont("STSong-Light", 16)
+    c.drawString(left, height - 148, f"一、填空题（共{len(questions)}小题）")
+    c.setFillColor(HexColor("#183a32"))
+    c.setFont("STSong-Light", 12.5)
+    y = height - 184
+    for number, question in enumerate(questions, 1):
+        first, *rest = question.splitlines()
+        c.drawString(left, y, f"{number}.  {first}")
+        for line in rest:
+            y -= 21
+            c.drawString(left + 16, y, line)
+        y -= 62
     c.showPage()
     c.save()
     return buffer.getvalue()
@@ -133,6 +185,7 @@ def prepare(root: Path, *, windows: bool) -> None:
         raise ValueError("样卷目录使用了链接，请选择本地文件夹。")
     resources.mkdir(exist_ok=True, parents=True)
     _new(resources / PAPER, make_paper())
+    _new(resources / CROSS_PAPER, make_cross_paper())
     _new(resources / SOLUTION, make_solution())
     _new(resources / MISTAKE, make_solution(mistaken=True))
     _new(root.parent / GUIDE, GUIDE_TEMPLATE.read_bytes())

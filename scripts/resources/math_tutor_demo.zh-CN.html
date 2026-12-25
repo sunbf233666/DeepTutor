@@ -11,7 +11,7 @@
   body { margin:0; color:var(--ink); background:#f4f5ed; font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif }
   main { max-width:1060px; margin:auto; padding:32px 28px }
   header, .brand, .row, .links, .quote { display:flex; align-items:center; gap:14px }
-  header,.row { justify-content:space-between }
+  header,.row { justify-content:space-between; flex-wrap:wrap }
   header { flex-wrap:wrap; margin-bottom:24px }
   .brand { font-size:20px; font-weight:730; letter-spacing:-.5px }
   svg { color:var(--teal); flex:none }
@@ -47,11 +47,26 @@
   samp { font:inherit; color:var(--ink) }
   .links { flex-wrap:wrap; margin-top:10px; font-size:15px }
   .links strong { color:var(--rust) }
+  .jump { font-size:14px; font-weight:650 }
+  .cross { display:block; margin-top:22px; scroll-margin-top:16px; border-top:4px solid var(--teal) }
+  .cross h2 { font-size:23px }
+  .cross .row { margin-bottom:10px }
+  .cross h3 { margin:18px 0 6px; font-size:18px }
+  .cross ol { padding-left:1.5em; margin:12px 0 0; color:var(--muted) }
+  .cross li+li { margin-top:5px }
+  .cross li::marker { color:var(--teal); font-weight:700 }
+  .keys { width:100%; margin-top:16px; border-collapse:collapse; font-size:15px; font-variant-numeric:tabular-nums; text-align:left }
+  .keys caption { color:var(--muted); text-align:left; padding-bottom:8px }
+  .keys th, .keys td { padding:7px 10px; border-bottom:1px solid var(--line) }
+  .keys thead { background:#edf4ee }
+  .keys th:first-child { text-align:center }
+  .keys td:nth-child(3) { font-weight:700; color:var(--teal) }
+  .keys td:nth-child(4) { color:var(--rust) }
   footer { font-size:14px; padding:20px 4px 0 }
   footer p+p { margin-top:8px }
   footer b { color:var(--ink) }
   #status:not(:empty) { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--ink); color:white; border-radius:12px; padding:10px 16px; white-space:nowrap }
-  @media(max-width:760px) {
+  @media screen and (max-width:760px) {
     main { padding:18px 14px }
     header { margin-bottom:15px }
     .intro { grid-template-columns:1fr; gap:14px; padding:22px 16px }
@@ -61,6 +76,15 @@
     section { display:block; padding:16px }
     .quote { gap:8px; flex-wrap:wrap }
     h2 { margin-top:4px }
+    .cross h2 { font-size:20px }
+    .keys thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+    .keys tbody { display:grid; gap:6px }
+    .keys tr { display:grid; grid-template-columns:32px minmax(0,1fr) auto; padding:9px 0; border-top:1px solid var(--line) }
+    .keys th, .keys td { border:none; padding:1px 0 }
+    .keys td:nth-child(3)::before { content:"入库答案 " }
+    .keys td:nth-child(n+4) { grid-column:2/-1; overflow-wrap:anywhere }
+    .keys td:nth-child(4)::before { content:"错式　" }
+    .keys td:last-child::before { content:"先求　" }
   }
   @media print {
     @page { size:A4; margin:12mm }
@@ -71,9 +95,16 @@
     h1 { font-size:18pt }
     h2 { font-size:13pt }
     .cards { gap:0 }
-    button,.go,#status { display:none }
+    button,.go,.jump,#status { display:none }
     section { grid-template-columns:54px auto }
     .quote,footer,.links,.intro p,aside { font-size:10pt; padding:4px; margin-top:4px }
+    .cross { break-before:page; break-inside:auto; margin:0 }
+    .cross h2 { font-size:15pt }
+    .cross h3 { font-size:12pt }
+    .cross .go { display:inline; color:var(--ink); border:none; background:white; padding:0 }
+    .keys { font-size:10pt }
+    .keys th, .keys td { padding:5px }
+    .keys tr { break-inside:avoid }
   }
 </style>
 </head>
@@ -81,7 +112,7 @@
 <main>
   <header>
     <div class="brand"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" transform="rotate(-30 18 18)"><ellipse cx="18" cy="18" rx="17" ry="11"/><path d="M5 18 24 8 31 18Z"/></g><circle cx="28" cy="7" r="4" fill="#db8937"/></svg>DeepTutor <span class="tag">高中数学 · 演示卡</span></div>
-    <div class="row"><button type="button" id="print">打印</button><a class="go" href="http://127.0.0.1:3785/learning/tutor?dt_workspace=" target="_blank" rel="noopener">打开日常学习 ↗</a></div>
+    <div class="row"><a class="jump" href="#cross">跨章节小测 · 10 题 ↓</a><button type="button" id="print">打印</button><a class="go" href="http://127.0.0.1:3785/learning/tutor?dt_workspace=" target="_blank" rel="noopener">打开日常学习 ↗</a></div>
   </header>
   <div class="intro">
     <div>
@@ -126,13 +157,45 @@
       <time>2:10</time>
       <div>
         <h2>从精选题库切换到自己的试卷</h2>
-        <p>展示「精选题库」，再到「我的试卷 → 添加试卷」。在「教材资源 → 家教演示样卷」选择 PDF。核对 4 道题的主考点和关联知识点，填答案后确认入库。点第 1 题「练这道题」，选 D，写 a₆＝4＋6×2＝16，用本地核对。末项改成 14 后，换题填 24 和 90。也可用自己的视觉模型开启 AI 诊断并上传待订正图，按实际反馈继续。</p>
-        <div class="links"><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/2026（高二数学随堂小测）.pdf">查看样卷 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题待订正.jpg">待订正图 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题示例解答.jpg">正确解答图 ↗</a><strong>样卷答案依次为 C、B、48，第 4 题留空</strong></div>
+        <p>展示「精选题库」，再到「我的试卷 → 添加试卷」。在「教材资源 → 家教演示样卷」选择《高二数学随堂小测》。核对 4 道题的主考点和关联知识点，填答案后确认入库。点第 1 题「练这道题」，选 D，写 a₆＝4＋6×2＝16，用本地核对。末项改成 14 后，换题填 24 和 90。也可用自己的视觉模型开启 AI 诊断并上传待订正图，按实际反馈继续。两张图都对应这份高二卷的第 1 题。</p>
+        <div class="links"><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/2026（高二数学随堂小测）.pdf">高二样卷 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题待订正.jpg">待订正图 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题示例解答.jpg">正确解答图 ↗</a><strong>样卷答案依次为 C、B、48，第 4 题留空</strong></div>
       </div>
     </section>
   </div>
+  <section id="cross" class="cross" aria-labelledby="cross-title">
+    <div class="row">
+      <h2 id="cross-title">跨章节加练 · 10 道填空题</h2>
+      <a class="go" target="_blank" rel="noopener" href="教材资源/家教演示样卷/2026（高中数学跨章节小测）.pdf">高中数学跨章节小测 PDF ↗</a>
+    </div>
+    <p>用下面的目标生成或更新学习地图，打开高中全部章节。在「我的试卷 → 添加试卷」选择《高中数学跨章节小测》，核对题号和知识点，按表中<strong>入库答案</strong>填写后确认入库。</p>
+    <div class="quote"><samp>高三总复习，先练向量数量积</samp><button type="button" data-copy>复制目标</button></div>
+    <table class="keys">
+      <caption>任选一题演示。练习时把错式最后的数填入「最终答案」，只把这一行错式贴进「解题步骤」，点「本地核对」。</caption>
+      <thead><tr><th scope="col">题号</th><th scope="col">知识点</th><th scope="col">入库答案</th><th scope="col">演示错式</th><th scope="col">订正时先求</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">1</th><td>向量数量积</td><td>23</td><td>a·b=2×5+3×4=22</td><td>横坐标乘积 8</td></tr>
+        <tr><th scope="row">2</th><td>二次函数</td><td>45</td><td>f(4)=2×4+3×4+1=21</td><td>二次项的值 32</td></tr>
+        <tr><th scope="row">3</th><td>复数的模</td><td>13</td><td>|z|=5+12=17</td><td>模的平方 169</td></tr>
+        <tr><th scope="row">4</th><td>几何体体积</td><td>42</td><td>V=18×7=126</td><td>同底等高的棱柱体积 126</td></tr>
+        <tr><th scope="row">5</th><td>平均数</td><td>76</td><td>平均数=(70+85)/2=77.5</td><td>两组总分 1520</td></tr>
+        <tr><th scope="row">6</th><td>组合</td><td>56</td><td>组合数=8×7×6=336</td><td>有序选法数 336</td></tr>
+        <tr><th scope="row">7</th><td>排列</td><td>210</td><td>排列总数=7×7×7=343</td><td>前两位排法数 42</td></tr>
+        <tr><th scope="row">8</th><td>导数运算</td><td>26</td><td>f'(4)=3×4+2=14</td><td>导函数中 x 的系数 6</td></tr>
+        <tr><th scope="row">9</th><td>条件概率</td><td>3/8</td><td>条件概率=9/40</td><td>甲发生的结果数 24</td></tr>
+        <tr><th scope="row">10</th><td>方差与标准差</td><td>5</td><td>方差=20/3</td><td>平均数 4</td></tr>
+      </tbody>
+    </table>
+    <h3>第 1 题 · 数量积对了，步骤呢？</h3>
+    <p>点「练这道题」。最终答案填 <strong>22</strong>，解题步骤粘贴下面的错式。看家教如何指出坐标交叉相乘的错误。</p>
+    <div class="quote"><samp>a·b=2×5+3×4=22</samp><button type="button" data-copy>复制错式</button></div>
+    <ol>
+      <li>点「本地核对」。先改原题的横坐标乘积，填 <strong>8</strong>，点「检查这一步」。</li>
+      <li>换题后故意把横坐标乘积填成 <strong>8</strong>，换题答案填 <strong>10</strong>，点「检验新题」。结果虽对，4 × (−2) 应为 <strong>−8</strong>，漏了负号会触发补讲。</li>
+      <li>点「换一道新题再测」，依次填 <strong>14、9</strong>。通过后点「回原题独立订正」，重新算出 2 × 4 ＋ 3 × 5 ＝ <strong>23</strong> 并提交。个人卷换题仅供自测，不计入掌握度。</li>
+    </ol>
+  </section>
   <footer>
-    <p><b>再看一个难点</b>　搜索「错位相减」，拖动 n 和公比，观察乘公比后的末列。搜索「渐近线求离心率」，对比横轴和纵轴开口的斜率。离线单页题面不同，按同目录「请先阅读.md」体验。</p>
+    <p><b>按章节找难点</b>　在学习地图里搜索「投影参数」「余弦定理韦达」「复数旋转」或「正棱锥斜高」。统计与概率可试「直方图合并组」和「两两独立与相互独立」。离线单页题面不同，按同目录「请先阅读.md」体验。</p>
     <p><b>数据与费用</b>　启用 AI 会把本次答疑或批改所需内容交给你选择的模型服务商，可能计费。请用演示素材，核对模型结论。结束后在 DeepTutor 目录用 start_math_tutor.cmd --stop 停止彩排。</p>
   </footer>
   <div id="status" role="status" aria-live="polite"></div>
