@@ -17,7 +17,8 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import type { Course, Topic, View } from './course'
-import { percent } from './course'
+import { WorkedMethods } from './WorkedMethods'
+import { methodKey, percent } from './course'
 import type { Recommendation } from './types'
 import { TopicLab } from './TopicLab'
 import { Mistakes } from './Mistakes'
@@ -28,7 +29,7 @@ const labels = {
   map: '学习地图',
   coverage: '已测知识点',
   search: '查找知识点',
-  placeholder: '搜索知识点或章节',
+  placeholder: '搜知识点、章节或解法',
   written: '有笔记',
 }
 
@@ -40,19 +41,24 @@ export function TopicRail({
   busy,
 }: {
   state: Course
-  onPick: (name: string) => void
+  onPick: (name: string, query?: string) => void
   busy: boolean
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('全部')
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const done = state.topics.filter(t => t.mastery !== null).length
-  const needle = query.trim().toLowerCase()
+  const needle = methodKey(query)
   const groups = new Map<string, Topic[]>()
   for (const topic of state.topics) {
     if (filter === '薄弱' && (topic.mastery === null || topic.mastery >= 65)) continue
     if (filter === '有笔记' && !topic.has_note) continue
-    if (!(topic.book + topic.chapter + topic.name).toLowerCase().includes(needle)) continue
+    if (
+      ![topic.book + topic.chapter + topic.name, ...(topic.methods ?? [])].some(item =>
+        methodKey(item).includes(needle)
+      )
+    )
+      continue
     groups.set(topic.chapter, [...(groups.get(topic.chapter) ?? []), topic])
   }
   const allChapters = Array.from(new Set(state.topics.map(t => t.chapter)))
@@ -118,7 +124,7 @@ export function TopicRail({
                     disabled={busy}
                     className={s.node}
                     aria-current={t.name === state.current.name ? 'page' : undefined}
-                    onClick={() => onPick(t.name)}
+                    onClick={() => onPick(t.name, needle)}
                   >
                     {t.mastery !== null && t.mastery >= 65 ? (
                       <CircleCheck size={13} aria-hidden />
@@ -153,10 +159,12 @@ export function TopicRail({
 
 export function Lesson({
   state,
+  methodQuery = '',
   onView,
   onFollow,
 }: {
   state: Course
+  methodQuery?: string
   onView: (view: View) => void
   onFollow: (item: Recommendation) => void
 }) {
@@ -172,6 +180,20 @@ export function Lesson({
             <BookOpen size={17} />
             {'知识卡'}
           </h2>
+          {lesson.guides?.length ? (
+            <button
+              className={s.textButton}
+              type="button"
+              onClick={() => {
+                const target = document.getElementById('tutor-methods')
+                target?.focus({ preventScroll: true })
+                target?.scrollIntoView({ block: 'start' })
+              }}
+            >
+              {'看分步例题 · ' + lesson.guides.length + ' 种方法'}
+              <ArrowRight size={14} />
+            </button>
+          ) : null}
           {page && (
             <a
               className={s.textButton}
@@ -219,6 +241,15 @@ export function Lesson({
           </button>
         </div>
       </article>
+      {lesson.guides?.length ? (
+        <WorkedMethods
+          key={name + '|' + methodQuery}
+          guides={lesson.guides}
+          query={methodQuery}
+          topic={name}
+          practice={id => onFollow({ topic: name, id, title: name, reason: '方法训练' })}
+        />
+      ) : null}
       {recommendation && <NextStep item={recommendation} onFollow={onFollow} />}
       {note && (
         <article className={s.sheet}>

@@ -35,6 +35,9 @@ const post = (payload: unknown) => ({
 export const getCourse = (topic = '', signal?: AbortSignal) =>
   json<Snapshot>(topic ? '?topic=' + encodeURIComponent(topic) : '', { signal })
 
+export const checkMethod = (topic: string, title: string, answer: string) =>
+  json<{ correct: boolean; feedback: string }>('/method-check', post({ topic, title, answer }))
+
 export const createCourse = (goal: string) => json<Course>('/profile', post({ goal }))
 
 export const getTutorModel = (signal: AbortSignal) => json<TutorModelChoices>('/model', { signal })

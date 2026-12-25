@@ -12,6 +12,7 @@ from .tutor_guides_advanced import GUIDES as ADVANCED
 from .tutor_guides_conics import GUIDES as CONICS
 from .tutor_guides_core import GUIDES as CORE
 from .tutor_guides_sequences import GUIDES as SEQUENCES
+from .tutor_method_drills import LINKS
 
 GUIDES = {**CORE, **ADVANCED, **CONICS, **SEQUENCES}
 
@@ -33,6 +34,11 @@ def public(topic: str) -> list[dict]:
             "trap": method.trap,
             "prompt": method.check.prompt,
             "aliases": list(method.aliases),
+            **(
+                {"question_id": question_id}
+                if (question_id := LINKS.get(topic, {}).get(method.title.partition(" · ")[0]))
+                else {}
+            ),
         }
         for method in GUIDES.get(topic, ())
     ]

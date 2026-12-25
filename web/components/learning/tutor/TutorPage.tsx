@@ -111,6 +111,7 @@ function TutorWorkspace({
   const [modelDialog, setModelDialog] = useState<string | null>(null)
   const [qid, setQid] = useState<number | null>(null)
   const [outside, setOutside] = useState<{ topic: string; id: number } | null>(null)
+  const [methodQuery, setMethodQuery] = useState('')
   const [assessment, setAssessment] = useState<Assessment | null>(null)
   const scroller = useRef<HTMLElement>(null)
   const discuss = useRef<() => void>(null)
@@ -239,7 +240,7 @@ function TutorWorkspace({
     setAssessment(null)
   }
 
-  function pick(name: string, next: View = 'learn', id?: number) {
+  function pick(name: string, next: View = 'learn', id?: number, query = '') {
     void run(async () => {
       const state = await api.getCourse(name)
       if (!state.profile) throw new Error('请先创建课程。')
@@ -248,6 +249,7 @@ function TutorWorkspace({
         throw new Error('题库已更新，当前知识点下没有这道题。')
       }
       setSnapshot(fresh)
+      setMethodQuery(query)
       const target = id ?? firstExercise(fresh)
       selectQuestion(target)
       switchView(next, name, target)
@@ -257,6 +259,7 @@ function TutorWorkspace({
   function create(goal: string) {
     void run(async () => {
       const fresh = await api.createCourse(goal)
+      setMethodQuery('')
       setSnapshot(fresh)
       selectQuestion(firstExercise(fresh))
       switchView('learn', fresh.current.name)
@@ -441,7 +444,7 @@ function TutorWorkspace({
                   key={current.chapter}
                   state={course}
                   busy={busy}
-                  onPick={name => pick(name)}
+                  onPick={(name, query) => pick(name, 'learn', undefined, query)}
                 />
               </aside>
               <div className={s.work}>
@@ -485,7 +488,12 @@ function TutorWorkspace({
                 </div>
                 <div hidden={view !== 'learn'}>
                   {view === 'learn' && (
-                    <Lesson state={course} onView={switchView} onFollow={follow} />
+                    <Lesson
+                      methodQuery={methodQuery}
+                      state={course}
+                      onView={switchView}
+                      onFollow={follow}
+                    />
                   )}
                 </div>
                 <div hidden={view !== 'practice'}>
@@ -551,7 +559,11 @@ function TutorWorkspace({
               >
                 {!outside && alert}
                 {tool === 'map' && (
-                  <TopicRail state={course} busy={busy} onPick={name => pick(name)} />
+                  <TopicRail
+                    state={course}
+                    busy={busy}
+                    onPick={(name, query) => pick(name, 'learn', undefined, query)}
+                  />
                 )}
                 {tool === 'profile' && <GoalForm state={course} busy={busy} onCreate={create} />}
                 {tool === 'vault' && (

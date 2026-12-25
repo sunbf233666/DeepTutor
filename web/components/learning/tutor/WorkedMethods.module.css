@@ -1,0 +1,265 @@
+.expression {
+  display: inline-block;
+  max-width: 100%;
+  padding-block: 0.18em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+  scrollbar-width: thin;
+  line-height: 1.3;
+}
+.expression :global(.katex) {
+  font-size: 1.1em;
+}
+.choices,
+.inputRow,
+.checkTitle,
+.sliders,
+.alignment figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.choices {
+  margin-top: 16px;
+}
+.choices button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  color: var(--tutor-muted);
+  font-size: 13px;
+  text-align: start;
+}
+.choices button:hover {
+  border-color: var(--accent);
+}
+.choices button[aria-pressed='true'] {
+  color: var(--field);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.detail,
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  font-size: 15px;
+  line-height: 1.85;
+}
+.detail {
+  padding-top: 20px;
+}
+.detail h3 {
+  font-size: 19px;
+  font-weight: 650;
+}
+.detail h4 {
+  font-weight: 650;
+  color: var(--accent);
+  margin-top: 4px;
+}
+.detail > button {
+  justify-self: start;
+}
+.formulas {
+  padding: 8px 16px;
+  background: var(--tint);
+  color: var(--ink);
+  border-radius: 12px;
+}
+.formulas p {
+  padding-block: 8px;
+}
+.formulas p + p {
+  border-top: 1px solid var(--line);
+}
+.formulas .expression {
+  color: var(--accent);
+  font-size: 1.07em;
+  padding-block: 4px;
+}
+.problem {
+  font-weight: 550;
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.steps:empty {
+  display: none;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.steps li > span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.trap {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  background: var(--warm);
+  color: var(--bronze);
+  border-radius: 10px;
+  padding: 13px 16px;
+  font-size: 14px;
+}
+.trap svg {
+  transform: translateY(3px);
+}
+.check {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 6px !important;
+  gap: 9px;
+}
+.checkTitle,
+.sliders,
+.alignment figcaption {
+  justify-content: space-between;
+}
+.checkTitle span,
+.alignment figcaption span {
+  font-size: 12px;
+  color: var(--tutor-muted);
+}
+.inputRow input {
+  flex: 1 1 130px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 15px;
+}
+.pass {
+  color: var(--accent);
+}
+.pass svg {
+  display: inline;
+  vertical-align: middle;
+}
+.retry {
+  color: var(--bronze);
+}
+.retry:empty {
+  display: none;
+}
+.alignment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: clamp(12px, 2.5cqw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--field);
+  font-size: 14px;
+}
+.alignment > button {
+  justify-self: start;
+}
+.sliders {
+  gap: 20px;
+}
+.sliders label {
+  flex: 1 1 110px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--tutor-muted);
+}
+.sliders input {
+  width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+.tableBox {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.tableBox table {
+  border-collapse: separate;
+  border-spacing: 4px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.tableBox th,
+.tableBox td {
+  min-width: 38px;
+  padding: 6px;
+  text-align: center;
+  white-space: nowrap;
+  background: var(--sheet);
+  border-radius: 6px;
+}
+.tableBox th {
+  font-weight: 600;
+  color: var(--tutor-muted);
+  background: none;
+}
+.tableBox tr > :first-child {
+  text-align: left;
+  min-width: 66px;
+}
+.tableBox .moved td {
+  background: var(--tint);
+  color: var(--accent);
+}
+.tableBox .diff td {
+  color: var(--bronze);
+  background: var(--warm);
+}
+.tableBox .diff td:last-child {
+  color: var(--field);
+  background: var(--accent);
+}
+.explanation {
+  color: var(--tutor-muted);
+}
+.explanation strong,
+.mathLine {
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moved,
+  .diff,
+  .steps > li {
+    animation: appear 0.24s both;
+  }
+  .moved {
+    animation-name: shift;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  @keyframes shift {
+    from {
+      opacity: 0;
+      transform: translateX(-12%);
+    }
+  }
+}

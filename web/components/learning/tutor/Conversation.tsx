@@ -1,5 +1,7 @@
 'use client'
 
+import { MathText } from './MathText'
+
 import { type FormEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   ArrowUp,
@@ -138,7 +140,9 @@ function ConversationEditor({
             ) : (
               <div key={i} className={s.reply}>
                 <small>{turn.source === 'model' ? 'AI 家教' : '本地学习卡'}</small>
-                <p>{turn.content}</p>
+                <p>
+                  <MathText text={turn.content} />
+                </p>
                 {turn.saved && turn.topic && (
                   <button
                     className={s.textButton}

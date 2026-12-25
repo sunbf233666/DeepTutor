@@ -1,6 +1,26 @@
 import type { Assessment, Recommendation, TutorModel, TutorQuestion } from './types'
 
+export function methodKey(value: string) {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s*·×^{}()]/g, '')
+}
+
+export type MethodGuide = {
+  title: string
+  cue: string
+  formulas: string[]
+  problem: string
+  steps: string[]
+  trap: string
+  prompt: string
+  aliases: string[]
+  question_id?: number
+}
+
 export type Topic = {
+  methods?: string[]
   name: string
   book: string
   chapter: string
@@ -11,7 +31,14 @@ export type Topic = {
 }
 
 export type ActiveTopic = Omit<Topic, 'has_note'> & {
-  lesson: { summary: string; example: string; formula: string; pitfall: string; lab: string | null }
+  lesson: {
+    guides?: MethodGuide[]
+    summary: string
+    example: string
+    formula: string
+    pitfall: string
+    lab: string | null
+  }
   page: number | null
   note: string
 }

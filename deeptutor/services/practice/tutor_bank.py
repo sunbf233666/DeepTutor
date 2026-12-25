@@ -16,6 +16,7 @@ from .exam_sources import EXAM_SNAPSHOTS
 from .tutor_drills import drills
 from .tutor_lessons import lesson_for
 from .tutor_mandatory_drills import mandatory_drills
+from .tutor_method_drills import method_drills
 from .tutor_readings import MANDATORY_READING
 from .tutor_review_drills import review_drills
 
@@ -244,7 +245,7 @@ def questions() -> list[dict]:
     """Use negative IDs for drills and preserve the positive IDs of scoped papers."""
     result = [
         dict(item, source="drill", paper="原创练习", number=-item["id"], year=None)
-        for item in (*drills(), *mandatory_drills(), *review_drills())
+        for item in (*drills(), *mandatory_drills(), *review_drills(), *method_drills())
     ]
     path = exam_bank.bank_path().resolve()
     version = _version(path)
