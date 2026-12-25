@@ -91,6 +91,8 @@ small,.fine{font-size:12px;color:var(--muted);line-height:1.65}
 .composer>.icon{color:var(--dim)}
 .composer>.button{flex:0 0 auto;white-space:nowrap}
 .composer input{border:0;outline:none;min-width:0;flex:1 1 auto;font-size:16px;line-height:1.5;background:none;width:100%;padding:7px 0}
+.challenge-toggle{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:14px;cursor:pointer;color:var(--accent);font-weight:600}
+.challenge-toggle input{accent-color:var(--accent);width:18px;height:18px}
 .samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
 .samples button{min-width:0;display:flex;align-items:center;gap:13px;background:white;border:1px solid var(--line);border-radius:14px;padding:14px 15px;line-height:1.55}
 .samples button:hover,.samples button[aria-pressed="true"]{background:#f2f8f2;border-color:#86b09d;color:var(--ink)}
@@ -1372,6 +1374,8 @@ function locateMethod(key,query){
 
 const topicKeys = Object.keys(topics);
 const questionCount=topicKeys.reduce((sum,key)=>sum+topics[key].questions.length,0);
+const isChallenge=q=>q.ref<=-601&&q.ref>=-652;
+const challengeCount=topicKeys.reduce((n,k)=>n+topics[k].questions.filter(isChallenge).length,0);
 const busIndex=topics.seq.questions.findIndex(q=>q.bus);
 const busCredit='公交题与双时间轴方案由商汤小浣熊辅助设计，经核验。';
 const validQuestion=(key,i)=>topicKeys.includes(key)&&Number.isInteger(i)&&i>=0&&i<topics[key].questions.length;
@@ -1546,6 +1550,7 @@ function home() {
       <div class="samples" id="samples">${sampleButtons(samples)}</div>
       ${fullCourse?`<div class="route-links"><small>直接练习</small>
         ${['条件概率','向量数量积','三角函数周期','几何体体积','方差与标准差'].map(name=>`<button type="button" class="chip" data-action="spotlight" data-key="${byTitle.get(name)}">${name}</button>`).join('')}
+        <button type="button" class="chip" data-action="challenges">进阶 ${challengeCount} 题</button>
         <button type="button" class="link" data-action="paper">全部 ${questionCount} 题 ${icon('arrow',15)}</button></div>`:''}
       <div class="cases"><button class="bus-feature repair-feature" type="button" data-action="demo">
         ${icon('pen',23)}<span><strong>体验错步订正 · 第 6 项为什么算成了 23？</strong><small>补一步 → 独立换题 → 按结果补讲</small></span>${icon('arrow',18)}
@@ -1593,16 +1598,18 @@ function catalogSearch(key) {
 const catalogTokens = new Map(topicKeys.map(key=>[key,catalogSearch(key)]));
 function filterIndex(el) {
   const panel=el.closest('[data-catalog]'),q=courseKey(el.value);
+  const onlyChallenges=panel.querySelector('[data-challenges]')?.checked;
   let count=0;
   for(const row of panel.querySelectorAll('[data-searchable]')){
-    row.hidden=!!q&&!catalogTokens.get(row.dataset.key).includes(q)&&!courseKey(row.dataset.searchable).includes(q);
+    row.hidden=!!onlyChallenges&&!row.hasAttribute('data-advanced')||
+      !!q&&!catalogTokens.get(row.dataset.key).includes(q)&&!courseKey(row.dataset.searchable).includes(q);
     if(!row.hidden)count++;
   }
   for(const group of panel.querySelectorAll('.topic-section')){
     group.hidden=!group.querySelector('[data-searchable]:not([hidden])');
-    group.open=q?!group.hidden:group.dataset.active==='true';
+    group.open=q||onlyChallenges?!group.hidden:group.dataset.active==='true';
   }
-  panel.querySelector('[data-results]').textContent=q?(count?'找到 '+count+' 个结果':'没有找到，试试“向量”或“条件概率”'):'';
+  panel.querySelector('[data-results]').textContent=q||onlyChallenges?(count?'找到 '+count+' 个结果':'没有找到，试试“向量”或“条件概率”'):'';
 }
 function filterControl(prompt){
   return `<label class="section-search">${icon('focus',16)}<input data-lookup type="search" aria-label="${prompt}" placeholder="${prompt}" autocomplete="off" maxlength="80"></label>
@@ -1761,7 +1768,7 @@ function lesson() {
     <p class="lead">${esc(t.summary)}</p>
     <div class="formula">${esc(t.formula)}</div>
     ${lab(t)}
-    <div class="tip">${icon('focus')}<span>${t.tip}</span></div>
+    <div class="tip">${icon('focus')}<span>${mathHTML(t.tip)}</span></div>
     ${state.key==='ellipse'?`<button type="button" data-action="topic" data-key="ecc" class="link spacer">比较三种圆锥曲线的离心率 ${icon('arrow')}</button>`:''}
     <div class="row btn-row">
       <button type="button" class="link" data-action="notes">${icon('notes')}写下我的理解</button>
@@ -1841,19 +1848,21 @@ function navigate(target,key=state.key,i=unanswered(key),feedback=null,replace=f
   const head=$('app').querySelector('h1');
   if(head)head.focus({preventScroll:true});
 }
-function paper() {
+function paper(challenges=false) {
   const row=key=>topics[key].questions.map((q,i)=>{
     const a=recent(key,i);
-    return `<button class="paper-line" data-action="practice" data-key="${key}" data-index="${i}" data-searchable="${esc(q.name+' '+q.text+' '+(q.tag||''))}">
-      <span><strong>${esc(q.name)}</strong><span class="group"><span class="pill">${topics[key].title}</span>
+    return `<button class="paper-line" ${isChallenge(q)?'data-advanced':''} data-action="practice" data-key="${key}" data-index="${i}" data-searchable="${esc(q.name+' '+q.text+' '+(q.tag||''))}">
+      <span><strong>${esc(q.name)}</strong><span class="group">${isChallenge(q)?'<span class="pill warn">进阶</span>':''}<span class="pill">${topics[key].title}</span>
       <small>${esc(q.tag||topics[key].tag)} · ${q.options?'选择题':'填空题'}</small></span></span>
       <span class="inline">${a?`<small class="${a.correct?'accent':'amber'}">${a.correct?'已答对':locked(a)?checkName(a):'待订正'}</small>`:icon('arrow')}</span>
     </button>`;
   }).join('');
   modal('高中数学 · 分章练习',`<p>${questionCount} 道原创练习。选一道独立作答，卡住时再做同方法验证。</p>
-    <div data-catalog>${fullCourse?filterControl('搜章节、题干或方法'):''}
+    <div data-catalog>${fullCourse?`<label class="challenge-toggle"><input type="checkbox" data-challenges ${challenges?'checked':''}>只看进阶题 · ${challengeCount} 道</label>
+    ${filterControl('搜章节、题干或方法')}`:''}
     ${chapterIndex([state.key,...order().filter(k=>k!==state.key)],row)}</div>
     <div class="tip">${icon('info')}<span>导入自己的试卷，请在 DeepTutor 源码版「我的试卷」中添加带文字层的 PDF。本地拆题与知识点分类无需大模型 API。</span></div>`);
+  if(challenges&&fullCourse)filterIndex($('modal').querySelector('[data-lookup]'));
 }
 function progress(){
   modal('掌握度怎么算？',`<p>每个知识点独立累计。首次作答前显示「待测」，练习后按结果更新，用来选择下一道练习。</p>
@@ -2074,13 +2083,13 @@ function practice() {
   const q=question(),draft=workDrafts[qid()]||'';
   const choice=extract(q,draft)?.choice;
   return `<form class="practice" id="answer-form">
-    <div class="row"><div class="group"><span class="pill">${q.options?'单选题':'填空题'} · ${index+1} / ${topic().questions.length}</span><small>${q.tag||topic().tag}</small>
+    <div class="row"><div class="group"><span class="pill">${q.options?'单选题':'填空题'} · ${index+1} / ${topic().questions.length}</span><small>${isChallenge(q)?'进阶 · ':''}${mathHTML(q.tag||topic().tag)}</small>
       ${needsWork()?'<span class="pill warn">待订正</span>':''}</div>
       <button type="button" class="link" data-action="paper">${icon('paper',15)}换一题</button></div>
     ${q.bus?`<p class="bus-mark spacer">${icon('bus')}公交发车 · 答对原题后查看双时间轴</p>`:''}
-    <h2 class="problem">${q.text}</h2>
+    <h2 class="problem">${mathHTML(q.text)}</h2>
     ${q.options?`<fieldset class="choices ${state.key!=='seq'?'coords':''}"><legend class="visually-hidden">请选择一项</legend>
-      ${q.options.map((option,i)=>`<label><input type="radio" name="choice" value="${letters[i]}" ${choice===letters[i]?'checked':''}><b>${letters[i]}</b><span>${option}</span></label>`).join('')}</fieldset>`:''}
+      ${q.options.map((option,i)=>`<label><input type="radio" name="choice" value="${letters[i]}" ${choice===letters[i]?'checked':''}><b>${letters[i]}</b><span>${mathHTML(option)}</span></label>`).join('')}</fieldset>`:''}
     <div class="row answer-head"><label for="answer">你的解题过程和答案</label>
       <button type="button" class="link" data-action="sample-wrong">${icon('pen',15)}载入错误步骤</button></div>
     <textarea id="answer" name="answer" rows="5" maxlength="2400" spellcheck="false" placeholder="${q.bus?'请填相对 6:00 晚的分钟数。可以只填整数，或写下推理，在最后一行写「答案：整数」。':q.options?'点选上方选项，也可以写下你的推理。最后一行写「答案：选项字母」。':'写下思路，最后一行写「答案：数值」。也可以只填数字。'}">${esc(draft)}</textarea>
@@ -2604,7 +2613,7 @@ function checkPanel(a){
       <details class="spacer"><summary>我的原作答 · ${esc(a.answer)}</summary><blockquote class="quote">${esc(a.work)}</blockquote></details>
     </div>
     ${scoreLine(a)}
-    <div><h3>只改这一步 · ${m.name}</h3><p class="original">原题　${esc(q.text)}</p></div>
+    <div><h3>只改这一步 · ${mathHTML(m.name)}</h3><p class="original">原题　${mathHTML(q.text)}</p></div>
     ${repair?`<div class="nudge"><strong>「${esc(repair.values[0])}」还不对，${p.repairs.length===1?'先看一个小例子':'换个角度再试试'}</strong>
       ${p.repairs.length===1?`<p>${mathHTML(m.demo)}</p><p>${mathHTML(m.hint)}</p>`:`<p>${mathHTML(m.scaffold)}</p>`}</div>`:`<details class="step-tip"><summary>卡住了？看一句提示</summary><p>${mathHTML(m.hint)}</p></details>`}
     ${checkForm([m.field],p.drafts,repair?'重新检查这一步':'检查这一步')}`;
@@ -2613,7 +2622,7 @@ function checkPanel(a){
     body=`<div class="why"><div class="row">
       <h2 id="method-heading" tabindex="-1">${nextVariant(a.key,a.index)>=m.slots?'这道变式已做过，复习不加分':trial?'补讲后，换一道新题再试':'这一步改对了，换道题独立试试'}</h2>
       <span class="pill">第 ${p.trials.length+1} 次检测</span></div>
-      <p>同一方法 · ${m.name}。只改对原题的一步，掌握度暂时不变。</p></div>
+      <p>同一方法 · ${mathHTML(m.name)}。只改对原题的一步，掌握度暂时不变。</p></div>
       <h3 class="check-question">${mathHTML(task.text)}</h3>
       ${checkForm(task.fields,p.drafts,'提交换题验证')}`;
   }else{
@@ -2621,16 +2630,16 @@ function checkPanel(a){
     body=`<div class="why ${ok?'':'warn'}">
       <div class="row"><h2 id="method-heading" tabindex="-1">${trialResult(trial)}</h2><span class="pill ${ok?'':'warn'}">${checkName(a)}</span></div>
       <p>${mathHTML(task.text)}</p>
-      ${task.fields.map(([prompt],i)=>`<p class="check-answer"><span>${esc(prompt)}</span>
+      ${task.fields.map(([prompt],i)=>`<p class="check-answer"><span>${mathHTML(prompt)}</span>
         <strong class="${trial.valid[i]?'accent':'amber'}">${esc(trial.values[i])} · ${trial.valid[i]?'正确':'待改'}</strong></p>`).join('')}
     </div>
     ${ok?`${scoreLine(p.grade)}
       <div class="recommend">
         <h3 class="accent">${p.trials.length===1?'独立换题通过，暂不补讲':'补讲后已独立通过新题'}</h3>
-        <p>现在请从头做一遍「${q.name}」。写出完整答案，确认刚才卡住的地方已经能自己完成。</p>
+        <p>现在请从头做一遍「${esc(q.name)}」。写出完整答案，确认刚才卡住的地方已经能自己完成。</p>
         <div class="group"><button class="button primary" data-action="practice" data-index="${a.index}">回原题订正 ${icon('arrow')}</button>
           <button class="button" data-action="review">回看练习</button></div>
-      </div>`:`<div class="reteach"><h3>针对性补讲 · ${trial.valid[0]?'从关键步骤到结果':m.name}</h3>
+      </div>`:`<div class="reteach"><h3>针对性补讲 · ${trial.valid[0]?'从关键步骤到结果':mathHTML(m.name)}</h3>
         <p>${trial.valid[0]?'保留第一步，重点看接下来的运算与题目要求。':trial.valid[1]?'第二个数值虽然正确，但暂时无法确认方法。对照题设，试着说出第一步的依据。':'先圈出题目中的已知条件，跟着下面的步骤重新计算。'}</p>
         <ol class="practice-steps">${task.steps.map(s=>`<li>${mathHTML(s)}</li>`).join('')}</ol></div>
         ${p.stage==='review'?`<div class="nudge"><strong>先回到原题理清方法</strong>
@@ -2715,8 +2724,8 @@ function review() {
       if(a.correct)correctedQuestions.add(a.index);
       return `<details class="record">
         <summary><span class="pill ${!a.correct&&!corrected?'warn':''}">${a.correct?'答对':corrected?'已订正':locked(a)?checkName(a):'待订正'}</span>
-        <span><strong>${q.name}</strong><small>${timeLabel(a.stamp)} · ${esc(a.title)} · ${percentage(a.path?.grade?.after??a.after)}</small></span>${icon('down')}</summary>
-        <div class="record-body"><strong>${q.text}</strong>
+        <span><strong>${esc(q.name)}</strong><small>${timeLabel(a.stamp)} · ${esc(a.title)} · ${percentage(a.path?.grade?.after??a.after)}</small></span>${icon('down')}</summary>
+        <div class="record-body"><strong>${mathHTML(q.text)}</strong>
           <blockquote class="quote">${esc(a.work)}</blockquote>
           <p>${esc(needsWork(a.key,a.index)&&!a.path?q.cue:a.detail)}</p>
           ${a.path?`<div class="nudge">${checkDetails(a).map(line=>`<p>${esc(line)}</p>`).join('')}</div>`:''}
@@ -2823,6 +2832,7 @@ document.addEventListener('input',event=>{
   const el=event.target;
   if(el.id==='goal'){goal=el.value;updateGoal();}
   if(el.hasAttribute('data-lookup'))filterIndex(el);
+  if(el.hasAttribute('data-challenges'))filterIndex(el.closest('[data-catalog]').querySelector('[data-lookup]'));
   if(el.id==='answer')setWork(el.value);
   if(el.dataset.checkInput!=null&&result&&result===pendingCheck()){
     result.path.drafts[Number(el.dataset.checkInput)]=el.value;
@@ -2870,6 +2880,7 @@ document.addEventListener('click',event=>{
     case 'api':apiGuide();break;
     case 'map':modal('我的学习计划',`<div class="map">${mapContent()}</div>`);break;
     case 'close':closeModal();break;
+    case 'challenges':paper(true);break;
     case 'paper':paper();break;
     case 'progress':progress();break;
     case 'grade': {

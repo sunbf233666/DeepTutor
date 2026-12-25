@@ -11,7 +11,7 @@ const source = readFileSync(
 )
 
 const extended = source.includes('id="offline-course"')
-const questionCount = extended ? 169 : 13
+const questionCount = extended ? 205 : 13
 const storageKey = 'deeptutor-math-opc-v1'
 function lesson(t, url = 'https://offline.example.invalid/', prior) {
   const errors = []
@@ -488,5 +488,47 @@ test(
     check(-8, -29)
     assert.equal(snapshot().ratings.p243.value, 33)
     assert.equal(snapshot().attempts.at(-1).path.grade.counted, false)
+  }
+)
+
+test(
+  'challenge filter combines with search, then reports the exact variance step',
+  { skip: !extended },
+  t => {
+    const { click, input, get, document, submit, check } = lesson(t)
+    click('[data-action=challenges]')
+    const count = () => document.querySelectorAll('.paper-line:not([hidden])').length
+    assert.equal(count(), 36)
+    assert.ok(get('[data-challenges]').checked)
+    click('[data-challenges]')
+    assert.equal(count(), questionCount)
+    input('#modal [data-lookup]', '方差与标准差')
+    assert.ok(count() > 1)
+    click('[data-challenges]')
+    assert.equal(count(), 1)
+    click('.paper-line:not([hidden])')
+    assert.match(get('.problem').textContent, /甲组有 4 个数据/)
+    click('[data-action=sample-wrong]')
+    submit()
+    assert.match(get('.evidence').textContent, /合并方差/)
+    check(60)
+    check('72', '34/3')
+    assert.match(get('#method-heading').textContent, /都正确/)
+    click('.recommend [data-action=practice]')
+    submit('10')
+    assert.match(get('.practice-steps').textContent, /两组均值偏离总均值.*＝60/)
+  }
+)
+
+test(
+  'inequality text in the challenge solution cannot turn into HTML tags',
+  { skip: !extended },
+  t => {
+    const { click, input, get, submit } = lesson(t)
+    click('[data-action=challenges]')
+    input('#modal [data-lookup]', '换元后基本不等式')
+    click('.paper-line:not([hidden])')
+    submit('2')
+    assert.match(get('.practice-steps').textContent, /1≤u<v≤4/)
   }
 )
