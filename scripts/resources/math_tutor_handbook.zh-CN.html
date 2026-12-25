@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>高中数学复习手册 · DeepTutor</title>
+  <style>@@KATEX_CSS@@</style>
+  <style>
+    :root {
+      --ink:#162f33; --muted:#596e70; --line:#d8e2de; --paper:#fffefa;
+      --green:#116557; --jade:#e2f2eb; --warm:#a44e24; --peach:#fcf0df;
+      font:16px/1.8 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;
+      color:var(--ink); background:var(--paper); color-scheme:light;
+    }
+    * { box-sizing:border-box }
+    body,figure,h1,h2,h3,p,ol { margin:0 }
+    button,input,select { font:inherit; color:inherit }
+    button,summary,select { cursor:pointer }
+    button,a { -webkit-tap-highlight-color:transparent }
+    button { border:1px solid var(--line); border-radius:7px; padding:7px 13px; background:white; font-size:14px; line-height:1.5 }
+    button:hover,button[aria-pressed=true] { background:var(--jade); border-color:#9cc8b8; color:var(--green) }
+    button.primary { background:var(--green); border-color:var(--green); color:white; font-weight:650 }
+    button.primary:hover { background:#084c41 }
+    button.bare { border-color:transparent; background:transparent; color:var(--green); padding-inline:6px }
+    button.bare:hover { text-decoration:underline }
+    :is(input,button,summary,select,a):focus-visible { outline:3px solid #d48f38; outline-offset:3px }
+    [hidden] { display:none!important }
+    h1,h2 { line-height:1.4 }
+    h1 { font:700 clamp(26px,2.45vw,37px)/1.4 "Songti SC",STSong,"Noto Serif SC",SimSun,serif; letter-spacing:.02em }
+    h2 { font-size:19px }
+    p+p { margin-top:8px }
+    small,.small { font-size:13px; color:var(--muted) }
+    svg { vertical-align:middle; flex-shrink:0 }
+    .line { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+    .spread { justify-content:space-between }
+    .shell { max-width:1430px; margin:auto; display:grid; grid-template-columns:310px minmax(0,1fr) }
+    .rail {
+      background:#f4f7f3; border-right:1px solid var(--line); display:flex; flex-direction:column;
+      position:sticky; top:0; height:100vh; height:100dvh; min-width:0;
+    }
+    .finder { padding:25px 20px 15px; border-bottom:1px solid var(--line) }
+    .brand { gap:12px; margin-bottom:20px; flex-wrap:nowrap }
+    .brand strong { font-size:19px; letter-spacing:.02em }
+    .brand small { display:block; line-height:1.4 }
+    .search { display:flex; align-items:center; border:1px solid #b6c8c0; border-radius:9px; background:white; padding:0 11px; color:var(--muted) }
+    .search:focus-within { box-shadow:0 0 0 2px #8dc7b6 }
+    .search input { width:100%; min-width:0; padding:10px 8px; border:0; font-size:15px; line-height:1.5; background:none; color:var(--ink); outline:none }
+    .shortcuts { margin-top:10px; gap:5px }
+    .shortcuts button { padding:5px 6px; font-size:13px; flex:auto }
+    #catalog-toggle { display:none }
+    #catalog { min-height:0; display:flex; flex-direction:column }
+    .catalog-head { padding:14px 19px 6px; gap:4px }
+    #filter { border:0; background:transparent; font-size:13px; font-weight:650; max-width:100% }
+    #list { padding:0 12px 25px; overflow:auto; scrollbar-width:thin; scrollbar-color:#b8ccc1 transparent; overscroll-behavior:contain }
+    .book { margin:14px 9px 5px; font-size:12px; font-weight:600; color:var(--muted); letter-spacing:.07em }
+    summary { font-size:14px; font-weight:600; padding:8px 9px; border-radius:6px }
+    summary:hover { background:#e7eee9 }
+    summary::marker { color:#75928a; font-size:12px }
+    #list button { display:block; width:100%; border-color:transparent; text-align:left; padding:8px 9px 8px 23px; background:none }
+    #list button:hover { background:#e6efea }
+    #list button[aria-current] { background:#d6eae0; color:#145649; font-weight:700 }
+    #list button.result { padding:10px; border-bottom:1px solid var(--line); border-radius:3px }
+    .result small { display:block; font-weight:400; font-size:12px; margin-bottom:3px }
+    .result-mark { float:right; margin-left:4px; color:var(--green) }
+    .empty { padding:18px 8px; font-size:14px; color:var(--muted) }
+    .progress { padding:12px 20px; border-top:1px solid var(--line); margin-top:auto }
+    progress { width:100%; display:block; height:6px; accent-color:var(--green); margin-top:6px }
+    main { margin:0 auto; width:100%; max-width:970px; min-width:0; padding:22px clamp(24px,4vw,65px) 40px }
+    .tools { margin-bottom:26px; padding-bottom:14px; border-bottom:1px solid var(--line) }
+    #path { font-size:14px; font-weight:600; color:var(--green); letter-spacing:.03em }
+    #actions { gap:5px }
+    #actions button { padding:6px 11px; display:inline-flex; align-items:center; gap:6px }
+    #save[aria-pressed=true] svg { fill:currentColor }
+    .method-nav { margin:16px 0 10px; gap:7px }
+    .method-nav button { text-align:left; font-size:13px }
+    .method-nav button[aria-pressed=true] { background:var(--green); color:white; border-color:var(--green) }
+    .topic { font-size:14px; color:var(--muted); padding-bottom:6px; font-weight:500 }
+    .basics { margin:8px 0 12px }
+    .basics summary { width:fit-content; color:var(--green); padding:4px 0 }
+    .basics p { border-left:3px solid #9cc8b8; padding:2px 15px; margin-top:5px; font-size:15px }
+    .cue { margin:12px 0 18px; font-size:16px; color:#364f52 }
+    .formula {
+      background-color:#eaf4ee; background-image:linear-gradient(#17645108 1px,transparent 1px),linear-gradient(90deg,#17645108 1px,transparent 1px);
+      background-size:24px 24px; padding:16px 22px 19px; border-radius:10px; border:1px solid #d0e5d9;
+    }
+    .formula h2 { color:var(--green); font-size:14px; margin-bottom:10px; letter-spacing:.06em }
+    .formula p { font-size:17px; line-height:1.65; color:#0f463e }
+    .formula p+p { margin-top:10px; padding-top:10px; border-top:1px solid #17645124 }
+    .math { display:inline-block; max-width:100%; overflow-x:auto; overflow-y:hidden; vertical-align:middle; padding:3px 1px; scrollbar-width:thin }
+    .math .katex { font-size:1.14em }
+    .formula .math .katex { font-size:1.21em }
+    .section { margin-top:25px }
+    .section h2 { margin-bottom:10px }
+    .eyebrow { font-size:12px; font-weight:700; color:var(--green); letter-spacing:.07em; margin-right:10px }
+    .problem { font-weight:550; padding:2px 0 6px }
+    ol { list-style:none; padding:0; counter-reset:steps }
+    #steps li { position:relative; counter-increment:steps; padding:10px 0 10px 39px }
+    #steps li::before { content:counter(steps,decimal-leading-zero); position:absolute; left:0; top:12px; color:var(--green); font:600 14px/1.8 ui-monospace,monospace }
+    #steps li+li { border-top:1px dashed var(--line) }
+    .controls { margin-top:8px }
+    .trap { background:var(--peach); border-radius:8px; padding:13px 17px; font-size:15px; margin-top:20px }
+    .trap strong { margin-right:10px; color:#853d18 }
+    .check { border-top:2px solid var(--ink); padding-top:18px; scroll-margin-top:20px }
+    .check h2 { margin:0 }
+    #prompt { margin:10px 0 }
+    input[type=text] { border:1px solid #a6bbb3; border-radius:7px; padding:6px 11px; width:220px; max-width:100% }
+    #feedback:not(:empty) { background:var(--jade); color:#0d5147; padding:10px 14px; margin-top:12px; border-radius:7px }
+    #feedback.retry:not(:empty) { background:var(--peach); color:#7c3719 }
+    #solution { margin-top:14px; padding:12px 16px; border-left:3px solid var(--green); background:#f4f7f3 }
+    .more { margin-top:22px; border-top:1px solid var(--line); padding-top:18px }
+    .more button { min-width:0; max-width:48%; text-align:left }
+    .more button:last-child { text-align:right; margin-left:auto }
+    .more small { display:block; margin-bottom:4px }
+    footer { margin-top:24px; padding-top:14px; border-top:1px solid var(--line) }
+    footer summary { font-size:13px; padding-left:0 }
+    footer pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px }
+    #lab { margin-top:15px; padding:0 16px; border:1px solid #cfded6; border-radius:9px }
+    #lab summary { color:var(--green); padding:12px 0; font-size:15px }
+    .lab-body { padding-bottom:16px; font-size:15px }
+    .lab-body label { display:flex; gap:7px; align-items:center; font-size:14px }
+    .lab-body input[type=range] { accent-color:var(--green); width:112px; max-width:35vw }
+    #plot { overflow:auto; margin:10px 0 }
+    table { width:100%; border-collapse:collapse; text-align:center; font-variant-numeric:tabular-nums }
+    th,td { min-width:42px; padding:4px; border:1px solid var(--line); white-space:nowrap }
+    th { background:#f3f6f2 }
+    tr:last-child td { color:var(--green); background:var(--jade); font-weight:700 }
+    #plot svg { display:block; max-width:100%; max-height:215px; margin:auto }
+    .print-only { display:none }
+    @media(max-width:900px) {
+      .shell { grid-template-columns:275px minmax(0,1fr) }
+      .finder { padding-inline:14px }
+      .shortcuts { gap:4px }
+      main { padding-inline:22px }
+      .tools { margin-bottom:18px }
+    }
+    @media(max-width:735px) {
+      .shell { display:block }
+      .rail { border-right:0; border-bottom:1px solid var(--line); position:static; height:auto }
+      .finder { padding:14px; border-bottom:0 }
+      .brand { margin-bottom:12px }
+      .brand svg { width:33px; height:33px }
+      .brand strong { font-size:17px }
+      #catalog-toggle { display:block; margin-left:auto; white-space:nowrap }
+      #catalog { display:none; max-height:57vh; border-top:1px solid var(--line) }
+      #catalog.open { display:flex }
+      #list { overflow-y:auto }
+      .progress { display:none }
+      main { padding:14px 16px 28px }
+      .tools { margin-bottom:16px; padding-bottom:12px; gap:6px }
+      #path { font-size:12px }
+      .formula { padding:12px 14px }
+      .formula p { font-size:15px }
+      .more button { padding:7px; font-size:13px }
+      #steps li { padding-left:30px }
+      .check input { width:min(56%,230px); flex:1 1 130px }
+      .shortcuts button { padding:5px 6px }
+      #actions button { font-size:13px }
+      input[type=search],input[type=text] { font-size:16px }
+    }
+    @media print {
+      @page { margin:16mm }
+      :root { font-size:11pt; color:black; background:white }
+      .shell { display:block }
+      main { padding:0; max-width:none }
+      .rail,#actions,.method-nav,.controls,form,#feedback,.more,footer,#lab,.check small,.basics { display:none }
+      .print-only,#steps li[hidden],#solution[hidden] { display:block!important }
+      .math { overflow:visible }
+      .formula p { font-size:11pt }
+      #steps li,.formula p,.trap,#solution { break-inside:avoid }
+      h1,h2 { break-after:avoid }
+      .section { margin-top:15px }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail" aria-label="查找方法">
+    <div class="finder">
+      <div class="line brand">
+        <svg width="41" height="41" viewBox="0 0 44 44" aria-hidden="true">
+          <rect width="44" height="44" rx="11" fill="#116557"/>
+          <path d="M8 12Q16 11 22 15Q28 11 36 12V32Q28 31 22 35Q16 31 8 32Z M22 15V35" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+          <path d="m12 24 3 3 4-10m7 8 6-7m-6 0 6 7" stroke="#f3cd88" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <div><strong>高中数学复习手册</strong><small id="counts"></small></div>
+        <button id="catalog-toggle" aria-controls="catalog" aria-expanded="false">目录</button>
+      </div>
+      <label class="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" aria-label="搜索章节、知识点、方法或公式" placeholder="搜方法、知识点或公式" autocomplete="off" maxlength="100">
+      </label>
+      <div class="line shortcuts" aria-label="常用方法">
+        <button data-search="错位相减">错位相减</button>
+        <button data-search="离心率">离心率</button>
+        <button data-search="导数">导数</button>
+        <button data-search="条件概率">条件概率</button>
+      </div>
+    </div>
+    <div id="catalog">
+      <div class="line spread catalog-head">
+        <select id="filter" aria-label="筛选方法">
+          <option value="all">全部章节</option>
+          <option value="saved">我的收藏</option>
+          <option value="review">需要复习</option>
+          <option value="passed">自测通过</option>
+        </select>
+        <span class="small" role="status" id="matches"></span>
+      </div>
+      <nav id="list" aria-label="章节目录"></nav>
+    </div>
+    <div class="progress">
+      <div class="line spread small"><span id="score"></span><span id="storage"></span></div>
+      <progress max="1" value="0" aria-label="自测通过进度"></progress>
+    </div>
+  </aside>
+  <main id="reading">
+    <noscript>请用支持 JavaScript 的浏览器打开本地文件，以查看完整的公式和例题。</noscript>
+    <div class="line spread tools">
+      <div id="path"></div>
+      <div class="line" id="actions">
+        <button id="save" aria-pressed="false">
+          <svg width="14" height="17" viewBox="0 0 16 19" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12v15l-6-4-6 4z"/></svg>
+          <span>收藏</span>
+        </button>
+        <button id="print">打印本节</button>
+        <button id="jump" class="primary">去自测 ↓</button>
+      </div>
+    </div>
+    <article>
+      <p class="topic" id="topic"></p>
+      <h1 tabindex="-1"></h1>
+      <nav class="line method-nav" aria-label="同一知识点的其他方法"></nav>
+      <details class="basics"><summary></summary><p></p></details>
+      <p class="cue"></p>
+      <section class="formula">
+        <h2>公式与适用条件</h2>
+        <div id="formulas"></div>
+      </section>
+      <details id="lab" hidden>
+        <summary></summary>
+        <div class="lab-body"></div>
+      </details>
+      <section class="section">
+        <h2><span class="eyebrow">01</span>例题与推导</h2>
+        <p class="problem"></p>
+        <ol id="steps" aria-live="polite"></ol>
+        <div class="line controls">
+          <button id="next-step" class="primary">下一步</button>
+          <button id="all-steps" class="bare">展开全部步骤</button>
+          <small id="step-count"></small>
+        </div>
+        <p class="trap"><strong>易错提醒</strong><span></span></p>
+      </section>
+      <section class="section check" id="check">
+        <div class="line spread"><h2><span class="eyebrow">02</span>合上例题，独立做一题</h2><small id="status"></small></div>
+        <p id="prompt"></p>
+        <form class="line">
+          <input type="text" id="answer" aria-label="自测答案" autocomplete="off" maxlength="100" placeholder="整数、小数或分数" required>
+          <button type="submit" class="primary">核对答案</button>
+          <button type="button" id="reveal" class="bare">查看解析</button>
+        </form>
+        <div role="status" id="feedback"></div>
+        <div id="solution" hidden></div>
+      </section>
+    </article>
+    <nav class="line spread more" aria-label="前后方法"></nav>
+    <footer class="small">
+      <p id="notice"></p>
+      <p>DeepTutor 数学家教 · 原创讲解和例题，按人教 A 版章节组织。“拓展与旧教材”供选读。独立自测不计入正式掌握度。</p>
+      <details><summary>离线排版与开源许可</summary><p>本页使用 KaTeX 排版，字体与脚本均随文件提供。</p><pre>@@KATEX_LICENSE@@</pre></details>
+    </footer>
+  </main>
+</div>
+<script type="application/json" id="course">@@COURSE@@</script>
+<script>@@KATEX_JS@@</script>
+<script>
+'use strict'
+const $ = selector => document.querySelector(selector)
+const make = (tag, text, className) => {
+  const el = document.createElement(tag)
+  if (text !== undefined) el.textContent = text
+  if (className) el.className = className
+  return el
+}
+function button(label, action, className) {
+  const el = make('button', label, className)
+  el.type = 'button'
+  el.onclick = action
+  return el
+}
+function math(target, text) {
+  target.replaceChildren()
+  text.split(/\$([^$\n]+)\$/g).forEach((part, i) => {
+    if (i % 2 === 0) {
+      target.append(part)
+      return
+    }
+    const span = make('span', part, 'math')
+    try {
+      katex.render(part, span, { trust:false, strict:'ignore', throwOnError:true, maxSize:10, maxExpand:500 })
+    } catch {
+      span.textContent = part
+      span.classList.add('fallback')
+    }
+    target.append(span)
+  })
+  return target
+}
+function normalize(value) {
+  return value.normalize('NFKC').toLowerCase().replace(/[\s$*·×^{}()\\_,，。]+/g, '')
+}
+const course = JSON.parse($('#course').textContent)
+const methods = []
+for (const chapter of course) {
+  for (const topic of chapter.topics) {
+    for (const method of topic.methods) {
+      const fields = [topic.name, method.title, ...method.aliases, chapter.title, chapter.book]
+      methods.push({
+        chapter, topic, method, id:methods.length,
+        key:topic.name + '/' + method.title,
+        names:fields.map(normalize),
+        index:normalize([...fields, ...method.formulas, method.cue, method.problem].join('|'))
+      })
+    }
+  }
+}
+const topics = course.reduce((sum, chapter) => sum + chapter.topics.length, 0)
+$('#counts').textContent = topics + ' 个知识点 · ' + methods.length + ' 个方法'
+const storageKey = 'deeptutor-math-handbook-v1'
+const saved = new Set()
+const checks = new Map()
+function storageNotice(ok) {
+  $('#storage').textContent = ok ? '仅存本机' : '仅本次有效'
+  $('#notice').textContent = '本页完全离线，不联网、不上传答案。' + (ok
+    ? '收藏和自测结果仅记在当前浏览器，清理浏览器数据后可能丢失。'
+    : '浏览器限制了本地存储，收藏和自测结果仅在本次打开时保留。')
+}
+try {
+  const state = JSON.parse(localStorage.getItem(storageKey) || '{}')
+  for (const {key} of methods) {
+    if (Array.isArray(state.saved) && state.saved.includes(key)) saved.add(key)
+    const status = state.checks?.[key]
+    if (status === 'review' || status === 'passed') checks.set(key, status)
+  }
+  storageNotice(true)
+} catch {
+  storageNotice(false)
+}
+function persist() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({saved:[...saved], checks:Object.fromEntries(checks)}))
+    storageNotice(true)
+  } catch {
+    storageNotice(false)
+  }
+}
+const first = methods.find(item => item.method.aliases.includes('x2^x')) || methods[0]
+const fromHash = () => methods[Number(/^#m(\d+)$/.exec(location.hash)?.[1])] || first
+let current = fromHash()
+let visible = []
+const search = $('#search')
+const filter = $('#filter')
+const list = $('#list')
+function setCatalog(open) {
+  $('#catalog').classList.toggle('open', open)
+  $('#catalog-toggle').setAttribute('aria-expanded', String(open))
+  $('#catalog-toggle').textContent = open ? '收起' : '目录'
+}
+function choose(item, push = true) {
+  current = item
+  if (push && location.hash !== '#m' + item.id) location.hash = 'm' + item.id
+  renderMethod()
+  renderCatalog(true)
+  setCatalog(false)
+  $('#reading').scrollIntoView?.({block:'start'})
+  $('h1').focus({preventScroll:true})
+}
+window.addEventListener('hashchange', () => {
+  const target = fromHash()
+  if (target !== current) choose(target, false)
+})
+function rank(item, query) {
+  if (!query) return 0
+  if (item.names[0] === query) return 5
+  if (item.names.includes(query)) return 4
+  if (item.names[1].startsWith(query)) return 3
+  if (item.names.some(name => name.includes(query))) return 2
+  return item.index.includes(query) ? 1 : 0
+}
+function renderCatalog(recenter = false) {
+  const query = normalize(search.value)
+  const byTopic = !query && filter.value === 'all'
+  const bookQuery = course.some(chapter => normalize(chapter.book) === query)
+  const previousScroll = list.scrollTop
+  const opened = new Set([...list.querySelectorAll('details[open]')].map(el => el.dataset.chapter))
+  const scores = methods.map(item => rank(item, query))
+  visible = methods.filter(item => {
+    if (query && !scores[item.id]) return false
+    if (bookQuery && normalize(item.chapter.book) !== query) return false
+    if (filter.value === 'all') return true
+    if (filter.value === 'saved') return saved.has(item.key)
+    return checks.get(item.key) === filter.value
+  }).sort((a,b) => scores[b.id] - scores[a.id])
+  $('#matches').textContent = byTopic ? course.length + ' 个章节' : visible.length + ' 个方法'
+  list.replaceChildren()
+  if (byTopic) {
+    let book = ''
+    for (const chapter of course) {
+      if (book !== chapter.book) {
+        book = chapter.book
+        list.append(make('div', book, 'book'))
+      }
+      const group = make('details')
+      group.dataset.chapter = chapter.title
+      group.open = (recenter || !opened.size) ? chapter === current.chapter : opened.has(chapter.title)
+      const prefix = chapter.number ? chapter.number + '　' : ''
+      group.append(make('summary', prefix + chapter.title))
+      for (const topic of chapter.topics) {
+        const entries = methods.filter(item => item.topic === topic)
+        const row = button(topic.name, () => choose(entries[0]))
+        const count = entries.filter(item => checks.get(item.key) === 'passed').length
+        if (count || entries.length > 1) {
+          row.append(make('small', count ? count + '/' + entries.length : entries.length + ' 种', 'result-mark'))
+        }
+        if (topic === current.topic) row.setAttribute('aria-current', 'page')
+        group.append(row)
+      }
+      list.append(group)
+    }
+  } else {
+    for (const item of visible) {
+      const row = button(item.method.title, () => choose(item), 'result')
+      const label = item.chapter.title + ' · ' + item.topic.name
+      row.prepend(make('small', label + (checks.get(item.key) === 'passed' ? ' · 已通过' : '')))
+      if (item === current) row.setAttribute('aria-current', 'page')
+      list.append(row)
+    }
+    if (!visible.length) {
+      const hint = query ? '没有匹配的方法。试试较短的词，如“焦距”或“求和”。' :
+        filter.value === 'saved' ? '在右上角点“收藏”，就能把这个方法留在这里。' :
+        filter.value === 'review' ? '自测答错或查看解析后，方法会出现在这里。' : '独立答对自测后，方法会出现在这里。'
+      list.append(make('p', hint, 'empty'))
+    }
+    list.append(button('返回全部章节', resetCatalog, 'bare'))
+  }
+  list.scrollTop = previousScroll
+  if (recenter) {
+    const row = list.querySelector('[aria-current]')
+    if (row) {
+      const title = row.closest('details')?.querySelector('summary')
+      const rowTop = row.getBoundingClientRect().top
+      const chapterTop = title ? title.getBoundingClientRect().top - 42 : rowTop
+      const top = title && rowTop - chapterTop < list.clientHeight - 50 ? chapterTop : rowTop - list.clientHeight / 3
+      list.scrollTop += top - list.getBoundingClientRect().top
+    }
+  }
+}
+function resetCatalog() {
+  search.value = ''
+  filter.value = 'all'
+  setCatalog(true)
+  renderCatalog(true)
+}
+function searchNow() {
+  setCatalog(true)
+  renderCatalog()
+  list.scrollTop = 0
+}
+search.oninput = searchNow
+search.onkeydown = event => {
+  if (event.isComposing) return
+  if (event.key === 'Enter' && visible.length) choose(visible[0])
+  if (event.key === 'Escape') resetCatalog()
+}
+filter.onchange = searchNow
+$('#catalog-toggle').onclick = () => {
+  setCatalog(!$('#catalog').classList.contains('open'))
+  renderCatalog(true)
+}
+for (const shortcut of document.querySelectorAll('[data-search]')) {
+  shortcut.onclick = () => {
+    filter.value = 'all'
+    search.value = shortcut.dataset.search
+    searchNow()
+    if (visible.length) choose(visible[0])
+  }
+}
+function updateStatus() {
+  const isSaved = saved.has(current.key)
+  $('#save').setAttribute('aria-pressed', String(isSaved))
+  $('#save span').textContent = isSaved ? '已收藏' : '收藏'
+  const passed = [...checks.values()].filter(value => value === 'passed').length
+  $('progress').max = methods.length
+  $('progress').value = passed
+  $('#score').textContent = '自测通过 ' + passed + ' / ' + methods.length
+  const prefix = {passed:'已通过 · ', review:'需复习 · '}[checks.get(current.key)] || ''
+  $('#status').textContent = prefix + '自测不计分'
+}
+$('#save').onclick = () => {
+  if (saved.has(current.key)) saved.delete(current.key)
+  else saved.add(current.key)
+  persist()
+  updateStatus()
+  renderCatalog()
+}
+$('#print').onclick = () => window.print()
+$('#jump').onclick = () => {
+  showSteps(0)
+  $('#check').scrollIntoView?.({block:'center'})
+  $('#answer').focus()
+}
+let shown = 0
+function showSteps(number) {
+  const steps = $('#steps').children
+  shown = Math.min(number, steps.length)
+  for (let i = 0; i < steps.length; i++) steps[i].hidden = i >= shown
+  $('#step-count').textContent = shown + ' / ' + steps.length + ' 步'
+  $('#next-step').hidden = shown === steps.length
+  $('#next-step').textContent = shown ? '下一步 ↓' : '查看第一步'
+  $('#all-steps').textContent = shown === steps.length ? '收起推导，自己重算' : '展开全部步骤'
+}
+$('#all-steps').onclick = () => showSteps(shown === current.method.steps.length ? 0 : current.method.steps.length)
+$('#next-step').onclick = () => showSteps(shown + 1)
+function renderMethod() {
+  const {chapter,topic,method,id} = current
+  const prefix = chapter.number ? '第 ' + chapter.number + ' 章　' : ''
+  $('#path').textContent = chapter.book + ' / ' + prefix + chapter.title
+  $('#topic').textContent = topic.name + '　·　方法 ' + (topic.methods.indexOf(method) + 1) + ' / ' + topic.methods.length
+  $('h1').textContent = method.title
+  document.title = method.title + ' · 高中数学复习手册'
+  $('.basics').open = false
+  $('.basics summary').textContent = '基础回顾 · ' + topic.name
+  math($('.basics p'), topic.summary)
+  const nav = $('.method-nav')
+  nav.replaceChildren()
+  nav.hidden = topic.methods.length === 1
+  for (const item of methods.filter(entry => entry.topic === topic)) {
+    const link = button(item.method.title.split(' · ')[0], () => choose(item))
+    link.setAttribute('aria-pressed', String(item === current))
+    link.title = item.method.title
+    nav.append(link)
+  }
+  math($('.cue'), method.cue)
+  $('#formulas').replaceChildren(...method.formulas.map(text => math(make('p'), text)))
+  math($('.problem'), method.problem)
+  $('#steps').replaceChildren(...method.steps.map(text => math(make('li'), text)))
+  showSteps(1)
+  math($('.trap span'), method.trap)
+  math($('#prompt'), method.check.prompt)
+  math($('#solution'), '参考答案　$' + method.check.answer + '$。' + method.check.why)
+  resetCheck()
+  updateStatus()
+  const more = $('.more')
+  more.replaceChildren()
+  for (const offset of [-1,1]) {
+    const entry = methods[id + offset]
+    if (!entry) continue
+    const link = button(entry.method.title, () => choose(entry))
+    link.prepend(make('small', (offset < 0 ? '← 上一方法' : '下一方法 →') + ' · ' + entry.topic.name))
+    more.append(link)
+  }
+  renderLab()
+}
+function numberPair(raw) {
+  if (raw.length > 100) return null
+  const value = raw.trim().replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/−/g, '-')
+  if (!/^[+-]?(?:\d+(?:\.\d+|\s*\/\s*\d+)?|\.\d+)%?$/.test(value)) return null
+  const unsigned = value.replace(/[+\-%\s]/g, '')
+  const [whole, fraction = ''] = unsigned.split('.')
+  const [numerator, denominator] = unsigned.includes('/') ? unsigned.split('/') : [whole + fraction, '1' + '0'.repeat(fraction.length)]
+  const bottom = BigInt(denominator) * (value.endsWith('%') ? 100n : 1n)
+  if (bottom === 0n) return null
+  return [BigInt(numerator) * (value.startsWith('-') ? -1n : 1n), bottom]
+}
+const answer = $('#answer')
+const reveal = $('#reveal')
+const feedback = $('#feedback')
+function resetCheck() {
+  answer.value = ''
+  answer.disabled = false
+  $('form [type=submit]').hidden = false
+  feedback.replaceChildren()
+  $('#solution').hidden = true
+  reveal.textContent = '查看解析'
+}
+function recordCheck(status) {
+  checks.set(current.key, status)
+  updateStatus()
+  persist()
+  renderCatalog()
+}
+function solution() {
+  $('#solution').hidden = false
+  reveal.textContent = '收起解析，重新自测'
+  answer.disabled = true
+  $('form [type=submit]').hidden = true
+}
+reveal.onclick = () => {
+  if (!$('#solution').hidden) {
+    resetCheck()
+    answer.focus()
+    return
+  }
+  feedback.classList.add('retry')
+  const alreadyPassed = checks.get(current.key) === 'passed'
+  feedback.textContent = alreadyPassed ? '复习本题的计算过程。' : '已看解析。合上后独立重做一次，再检查自己是否会用。'
+  if (!alreadyPassed) recordCheck('review')
+  solution()
+}
+answer.oninput = () => feedback.replaceChildren()
+$('form').onsubmit = event => {
+  event.preventDefault()
+  if (answer.disabled) return
+  const entered = numberPair(answer.value)
+  const expected = numberPair(current.method.check.answer)
+  feedback.classList.add('retry')
+  if (!entered) {
+    feedback.textContent = '请只填一个数，例如 −3、0.25 或 1/4。分母不能是 0。'
+    return
+  }
+  if (entered[0] * expected[1] === expected[0] * entered[1]) {
+    feedback.classList.remove('retry')
+    feedback.textContent = '答对了。对照下面的解析，看看你用的步骤是否相同。'
+    recordCheck('passed')
+    solution()
+  } else {
+    math(feedback, '再试一次。' + current.method.trap)
+    recordCheck('review')
+    answer.select()
+  }
+}
+function renderLab() {
+  const lab = $('#lab')
+  const body = $('.lab-body')
+  lab.open = false
+  body.replaceChildren()
+  const aliases = current.method.aliases
+  const sum = aliases.includes('x2^x')
+  lab.hidden = !sum && !aliases.includes('离心率公式')
+  if (lab.hidden) return
+  $('#lab summary').textContent = sum ? '动手试一试 · 对齐相同的幂，逐列相减' : '动手试一试 · 椭圆越扁，离心率怎么变？'
+  const controls = make('div', undefined, 'line')
+  const plot = make('div')
+  plot.id = 'plot'
+  const result = make('p')
+  result.setAttribute('aria-live', 'polite')
+  body.append(controls, plot, result)
+  function slider(label, min, max, initial) {
+    const row = make('label')
+    const input = make('input')
+    input.type = 'range'
+    input.min = min
+    input.max = max
+    input.value = initial
+    const name = make('span', label + ' = ' + initial)
+    input.oninput = () => {
+      name.textContent = label + ' = ' + input.value
+      update()
+    }
+    row.append(name, input)
+    controls.append(row)
+    return () => Number(input.value)
+  }
+  let update
+  if (sum) {
+    body.prepend(math(make('p'), '设 $S=1\\cdot q+2\\cdot q^2+\\cdots+n\\cdot q^n$。下表每格只写系数，横线表示这一列没有项。'))
+    const count = slider('项数 n', 2, 7, 4)
+    const ratio = slider('公比 q', 2, 4, 2)
+    update = () => {
+      const n = count(), q = ratio()
+      const table = make('table')
+      table.setAttribute('aria-label', '按相同幂对齐的系数')
+      for (const [label, coefficient] of [
+        ['幂', i => q + '^' + i],
+        ['S', i => i <= n ? i : '—'],
+        [q + 'S', i => i > 1 ? i-1 : '—'],
+        [q + 'S − S', i => i <= n ? '−1' : '+' + n]
+      ]) {
+        const row = make('tr')
+        row.append(make('th', label))
+        for (let i = 1; i <= n+1; i++) {
+          row.append(label === '幂' ? math(make('th'), '$' + coefficient(i) + '$') : make('td', coefficient(i)))
+        }
+        table.append(row)
+      }
+      plot.replaceChildren(table)
+      const tail = n * q ** (n+1)
+      const powers = q * (q ** n - 1) / (q - 1)
+      math(result, '下行减上行。末列留下 $' + n + '\\cdot ' + q + '^{' + (n+1) + '}=' + tail +
+        '$，前 ' + n + ' 列共减去 ' + powers + '。左边是 $(' + q + '-1)S$，所以 $S=(' + tail + '-' +
+        powers + ')\\div ' + (q-1) + '=' + (tail-powers)/(q-1) + '$。')
+    }
+  } else {
+    body.prepend(math(make('p'), '固定半长轴 $a=5$，改变半短轴 $b$。观察两个焦点与中心的距离。'))
+    const b = slider('半短轴 b', 1, 4, 3)
+    update = () => {
+      const c = Math.sqrt(25 - b() ** 2)
+      const svg = document.createElementNS('http://www.w3.org/2000/svg','svg')
+      svg.setAttribute('viewBox','0 0 360 238')
+      svg.setAttribute('role','img')
+      svg.setAttribute('aria-label','半长轴为 5，半短轴为 ' + b() + ' 的椭圆与两焦点')
+      const element = (name, attrs, text) => {
+        const node = document.createElementNS(svg.namespaceURI, name)
+        for (const [k,v] of Object.entries(attrs)) node.setAttribute(k, v)
+        if (text) node.textContent = text
+        svg.append(node)
+      }
+      element('ellipse',{cx:180, cy:119, rx:130, ry:26*b(), stroke:'#116557', fill:'#eaf4ee', 'stroke-width':2})
+      element('path',{d:'M25 119 H335 M180 5 V233',stroke:'#9eb6ac'})
+      element('path',{d:'M180 119 H' + (180+c*26), stroke:'#a44e24', 'stroke-width':3})
+      for (const [name,x] of [['F₁',180-c*26],['O',180],['F₂',180+c*26]]) {
+        element('circle',{cx:x,cy:119,r:4,fill:name === 'O' ? '#116557' : '#a44e24'})
+        element('text',{x,y:141,'text-anchor':'middle',fill:'#162f33'},name)
+      }
+      element('text',{x:180+c*13,y:111,'text-anchor':'middle',fill:'#8e401c'},'c')
+      element('text',{x:190,y:122-13*b(),fill:'#116557'},'b')
+      plot.replaceChildren(svg)
+      const approx = x => Number.isInteger(c) ? '=' + x : '\\approx ' + x.toFixed(3)
+      math(result, '半焦距 $c=\\sqrt{25-' + b() ** 2 + '}' + approx(c) +
+        '$，离心率 $e=c/5' + approx(c/5) + '$。半长轴不变时，半短轴越短，焦点离中心越远，离心率越接近 1。')
+    }
+  }
+  update()
+}
+renderMethod()
+renderCatalog(true)
+</script>
+</body>
+</html>
