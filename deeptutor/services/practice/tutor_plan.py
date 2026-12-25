@@ -6,6 +6,8 @@ from collections import Counter
 import re
 import unicodedata
 
+from .tutor_guides import find_method
+
 GRADES = {1: "高一", 2: "高二", 3: "高三"}
 _ALIASES = {
     "等差": "等差数列",
@@ -42,6 +44,8 @@ def choose_start(grade: int, goal: str, topics: list[dict]) -> str:
     for name in sorted(names, key=lambda name: (len(name), name), reverse=True):
         if name in goal:
             return name
+    if method := find_method(goal, names):
+        return method[0]
     for key in sorted(_ALIASES, key=len, reverse=True):
         if key in goal and _ALIASES[key] in names:
             return _ALIASES[key]

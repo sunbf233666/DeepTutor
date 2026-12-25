@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from .exam_schema import CURRICULUM
+from .tutor_guides import find_method
 
 _CHAPTER = {name: chapter for _, _, chapter, names in CURRICULUM for name in names.split()}
 # These are common words outside mathematics. Require a clear mathematical
@@ -18,6 +19,7 @@ _SHORT = (
     (r"集合的?补集|补集运算|补集为", "补集"),
     (r"数据的?极差|样本极差|极差为", "极差"),
     (r"导数(?:可以|能|可)?(?:用来|来)?(?:判断|研究|分析|求)函数的?单调性", "导数与单调性"),
+    (r"错位相减|裂项相消|倒序相加", "数列求和"),
     (r"公差", "等差数列"),
     (r"公比", "等比数列"),
     (r"前[nN]项的?和", "前n项和"),
@@ -76,6 +78,11 @@ def infer_topic(
     """Resolve before any model call. Never let an ambiguous save fall through."""
     chapters = {**_CHAPTER, **{name: topic["chapter"] for name, topic in lookup.items()}}
     names = _mentions(text, chapters)
+    # A search alias is not permission to write into another chapter.
+    if not saving and not any(name in text for name in names):
+        match = find_method(text, chapters, current["name"] if current else "")
+        if match:
+            names = [match[0]]
     if saving:
         outside = next((name for name in names if name not in lookup), None)
         if outside:

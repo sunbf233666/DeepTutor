@@ -12,6 +12,8 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 import yaml
 
+from .tutor_guides import GUIDES
+
 ENTRY = "00 数学学习地图.md"
 CANVAS = "数学学习画布.canvas"
 NOTES = "\n## 我的补充\n"
@@ -140,6 +142,27 @@ def _mistake_sections(overview: list[str], profile: dict, topics: list[dict], ur
     return pending
 
 
+def _worked_examples(name: str) -> list[str]:
+    """Only repository-authored maths may use raw Obsidian LaTeX and callouts."""
+    methods = GUIDES.get(name, ())
+    if not methods:
+        return []
+    parts = ["## 解题方法与自测"]
+    for method in methods:
+        lines = [
+            "### " + method.title,
+            method.cue,
+            "\n".join(f"- {formula}" for formula in method.formulas),
+            "**例题**　" + method.problem,
+            "\n".join(f"{i}. {s}" for i, s in enumerate(method.steps, 1)),
+            "> [!warning] 易错点\n> " + method.trap,
+            "**独立试一题**　" + method.check.prompt,
+            "> [!success]- 做完再展开核对\n> " + method.check.why,
+        ]
+        parts.extend(lines)
+    return parts
+
+
 def _topic_page(
     topic: dict, chapter_link: str, neighbors: list[str], url: str, pending: list[str]
 ) -> str:
@@ -168,6 +191,7 @@ def _topic_page(
     ):
         if card.get(key):
             sections.append(f"> [!{kind}] {title}\n> {_plain(card[key])}")
+    sections.extend(_worked_examples(name))
     if neighbors:
         sections.append("相邻知识点　" + "　·　".join(neighbors))
     if pending:

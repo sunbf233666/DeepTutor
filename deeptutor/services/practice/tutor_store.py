@@ -11,7 +11,7 @@ from deeptutor.multi_user.context import get_current_user
 from deeptutor.services.workspace.context import current_workspace_id
 
 from . import tutor_bank as bank
-from . import tutor_coach, tutor_dialogue, tutor_runtime
+from . import tutor_coach, tutor_dialogue, tutor_guides, tutor_runtime
 from . import tutor_plan as plan
 from . import tutor_record as record
 from . import tutor_registration as registration
@@ -104,7 +104,7 @@ def state(topic: str = "") -> dict:
             "rehearsal": rehearsal,
             "topics": [
                 {key: t[key] for key in ("name", "book", "chapter", "attempts", "mastery", "count")}
-                | {"has_note": bool(t["note"])}
+                | {"has_note": bool(t["note"]), "methods": tutor_guides.keywords(t["name"])}
                 for t in topics
             ],
             "current": {**active, "page": source[1] if source else None},
@@ -119,6 +119,13 @@ def state(topic: str = "") -> dict:
             "recent": recent,
             "mistakes": record.mistakes(db, topics, questions),
         }
+
+
+def method_check(topic: str, title: str, answer: str) -> dict:
+    """An open-book self-check is deliberately separate from graded practice."""
+    with record.connect() as db:
+        _validate(bank.curriculum(_profile(db)["grade"]), topic)
+    return tutor_guides.evaluate(topic, title, answer)
 
 
 def create(goal: str) -> dict:

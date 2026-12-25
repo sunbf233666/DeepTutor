@@ -93,6 +93,11 @@ def _number(value: str) -> Fraction | None:
         return None
 
 
+def numeric_answer(value: str) -> Fraction | None:
+    """An exact numeric step, with the same notation as the final-answer grader."""
+    return _number(value.translate(_FULL_WIDTH).strip()) if len(value) <= 100 else None
+
+
 def _choices(value: str, multi: bool) -> set[str] | None:
     value = value.upper().removesuffix(".").strip()
     if value.startswith("(") and value.endswith(")"):

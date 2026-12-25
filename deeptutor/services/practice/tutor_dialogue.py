@@ -16,6 +16,7 @@ import unicodedata
 from pydantic import BaseModel, ConfigDict, Field
 
 from .tutor_coach import _answer_parts
+from .tutor_guides import for_message
 from .tutor_topics import explicit_target, infer_topic
 
 _SAVE = re.compile(
@@ -135,6 +136,18 @@ def _local_answer(topic: dict, message: str) -> str:
         if score is None:
             return f"「{name}」还没有有效的练习记录。点击“练一练”，先做一道题。"
         return f"「{name}」当前掌握度为 {score}%。再做一道题，看看能否独立写出关键步骤。"
+    if lesson.get("guides") and (guide := for_message(name, message)):
+        return "\n".join(
+            [
+                f"「{name}」{guide.title}",
+                guide.cue,
+                *guide.formulas,
+                guide.problem,
+                *(f"{n}. {step}" for n, step in enumerate(guide.steps, 1)),
+                "易错提醒　" + guide.trap,
+                "自己试试　" + guide.check.prompt,
+            ]
+        )
     if re.search("易错|常错|错误|注意|陷阱|容易错|踩坑", message):
         fields = ("pitfall", "example")
     elif re.search("例子|举例|例题|示例|比如|怎么用|举个|举一", message):
@@ -217,6 +230,12 @@ async def _ask(
         ],
         "message": message,
     }
+    if not latest and (guide := for_message(topic["name"], message)):
+        payload["method"] = {
+            "title": guide.title,
+            "formulas": guide.formulas,
+            "example": guide.steps,
+        }
     if latest:
         payload["latest"] = latest
 

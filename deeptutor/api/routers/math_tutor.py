@@ -27,6 +27,13 @@ class TutorProfile(BaseModel):
     goal: str = Field(min_length=1, max_length=240)
 
 
+class MethodCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=120)
+    answer: str = Field(min_length=1, max_length=100)
+
+
 class TutorNote(BaseModel):
     model_config = ConfigDict(extra="forbid")
     topic: str = Field(min_length=1, max_length=80)
@@ -104,6 +111,13 @@ def edit_math_note(payload: TutorNote):
     with _errors():
         tutor_store.save_note(payload.topic, payload.text, payload.previous)
         return {"saved": True}
+
+
+@router.post("/method-check")
+def check_math_method(payload: MethodCheck, response: Response):
+    response.headers.update(_PRIVATE)
+    with _errors():
+        return tutor_store.method_check(payload.topic, payload.title, payload.answer)
 
 
 @router.post("/attempt")

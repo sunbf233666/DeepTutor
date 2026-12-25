@@ -6,6 +6,8 @@ examples are plain text so the cards can also travel with an Obsidian vault.
 
 from typing import NamedTuple
 
+from . import tutor_guides
+
 
 class _Lesson(NamedTuple):
     summary: str
@@ -15,9 +17,10 @@ class _Lesson(NamedTuple):
     lab: str | None = None
 
 
-def lesson_for(topic: str) -> dict[str, str | None]:
+def lesson_for(topic: str) -> dict:
     """Return a fresh card for each learner without sharing mutable note state."""
-    return _LESSONS.get(topic.strip(), _PENDING)._asdict()
+    name = topic.strip()
+    return {**_LESSONS.get(name, _PENDING)._asdict(), "guides": tutor_guides.public(name)}
 
 
 _PENDING = _Lesson("该知识点暂未收录讲解，可先添加自己的学习笔记。", "", "", "")
@@ -661,21 +664,21 @@ _LESSONS = {
     # 选择性必修第一册 · 圆锥曲线的方程
     "椭圆标准方程": _Lesson(
         "一根长度固定的绳子两端钉在焦点上。笔尖把绳子绷紧移动时，到两焦点的距离和保持不变。",
-        "焦点在 x 轴时，x²/a²＋y²/b²＝1，a＞b＞0，c²＝a²−b²，|PF₁|＋|PF₂|＝2a。",
+        "焦点在 x 轴时，x²/a²＋y²/b²＝1，a＞b＞0，c²＝a²−b²，离心率 e＝c/a＝√(1−b²/a²)，|PF₁|＋|PF₂|＝2a。",
         "x²/25＋y²/16＝1 给出 a＝5、b＝4、c＝3，焦点为 (±3,0)。在顶点 (0,4) 处，两段绳各长 5。",
         "先把等号右边化为 1，再看较大的分母属于哪个坐标。若 y² 下的分母较大，焦点就在 y 轴上。",
         "ellipse",
     ),
     "椭圆的几何性质": _Lesson(
         "半长轴决定椭圆能伸多远，半短轴决定宽度。固定长轴并拉开焦点，曲线会越来越扁。",
-        "水平长轴的椭圆有 |x|≤a、|y|≤b，四个顶点为 (±a,0)、(0,±b)，焦距为 2c。",
+        "水平长轴的椭圆有 |x|≤a、|y|≤b，四个顶点为 (±a,0)、(0,±b)，焦距为 2c，离心率 e＝c/a＝√(1−b²/a²)。",
         "a＝5、b＝3 时 c＝4。右顶点到两个焦点的距离分别是 5−4＝1、5＋4＝9。",
         "分清长轴长 2a、半长轴 a、焦距 2c 和半焦距 c。图上的一个焦点到中心只有 c。",
         "ellipse",
     ),
     "双曲线标准方程": _Lesson(
         "到两个定点的距离之差的绝对值固定，且这个常数小于两定点间的距离，动点分布在左右或上下两支。",
-        "焦点在 x 轴时，x²/a²−y²/b²＝1，a,b＞0，c²＝a²＋b²，||PF₁|−|PF₂||＝2a。",
+        "焦点在 x 轴时，x²/a²−y²/b²＝1，a,b＞0，c²＝a²＋b²，离心率 e＝c/a＝√(1＋b²/a²)，||PF₁|−|PF₂||＝2a。",
         "对 x²/9−y²/16＝1，a＝3、b＝4，c＝5。点 (3,0) 到两焦点的距离分别为 8 和 2，差为 6。",
         "看正项决定开口方向。双曲线中的 a 可以小于 b，不能用分母大小判断焦点方向。",
         "hyperbola",
@@ -709,8 +712,8 @@ _LESSONS = {
         "parabola",
     ),
     "离心率": _Lesson(
-        "离心率用半焦距与半实轴长的比值描述形状。把整条曲线等比例放大，离心率不变。",
-        "e＝c/a。椭圆 e＝√(1−b²/a²) 介于 0 与 1 之间，双曲线 e＝√(1＋b²/a²) 大于 1。",
+        "椭圆和双曲线都用 e＝c/a。c 是半焦距，a 在椭圆里是半长轴，在双曲线里是实半轴。",
+        "椭圆 c²＝a²−b²，0＜e＝√(1−b²/a²)＜1。双曲线 c²＝a²＋b²，e＝√(1＋b²/a²)＞1。抛物线到焦点与准线的距离比 e＝1。",
         "椭圆 x²/25＋y²/16＝1 的 e＝3/5。把两条半轴都扩大两倍，e 仍为 6/10＝3/5。",
         "注意 c 是半焦距。若题目给出的两焦点距离为 6，计算时应使用 c＝3。",
         "ellipse",
@@ -773,9 +776,9 @@ _LESSONS = {
         "geometric",
     ),
     "数列求和": _Lesson(
-        "观察各项能否拆成相邻两个量之差。若能，展开首尾几项，找出中间互相抵消的部分。",
-        "若 aₖ＝bₖ−bₖ₊₁，则 a₁＋⋯＋aₙ＝b₁−bₙ₊₁。",
-        "把 1/[k(k＋1)] 写成 1/k−1/(k＋1)，从 k＝1 加到 5，留下 1−1/6＝5/6。",
+        "先看通项长什么样。等差项乘等比项试错位相减，两个因子相乘作分母试裂项，首尾和相同试倒序相加。",
+        "错位相减得 1·2¹＋2·2²＋⋯＋n·2ⁿ＝(n−1)·2ⁿ⁺¹＋2。裂项时若 aₖ＝bₖ−bₖ₊₁，则 Sₙ＝b₁−bₙ₊₁。",
+        "S₄＝2＋8＋24＋64。写出 2S₄ 再减 S₄，相同的幂对齐，得到 4×32−(2＋4＋8＋16)＝98。",
         "看清相邻下标的差。若是 bₖ−bₖ₊₂，前后通常各会留下两项。",
         "telescope",
     ),
