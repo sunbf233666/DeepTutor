@@ -438,14 +438,45 @@ dialog::backdrop{background:#12362f73;backdrop-filter:blur(4px)}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+[hidden]{display:none!important}
+.map-nav{max-height:clamp(196px,41dvh,500px);overflow:auto;scrollbar-width:thin;scrollbar-color:#bfd6c9 transparent;overscroll-behavior:contain}
+.map.sheet{max-height:calc(100dvh - 32px);overflow-y:auto;scrollbar-width:thin}
+.topic-section{margin:0;border-bottom:1px solid var(--line)}
+.topic-section summary{display:flex;align-items:center;gap:7px;padding:11px 5px;font-size:13px;line-height:1.5;color:var(--muted);cursor:pointer;font-weight:600}
+.topic-section summary:before{content:'›';font-size:16px;line-height:1;display:inline-block;color:var(--accent)}
+.topic-section[open] summary:before{transform:rotate(90deg)}
+.topic-section[open] summary{color:var(--accent)}
+.topic-section summary small{margin-left:auto;font-size:11px;padding-inline:4px}
+.topic-section summary:hover{background:var(--wash)}
+.topic-section .map-item{padding-block:8px}
+.topic-section .map-item small{font-weight:400}
+.topic-section .map-item .mini{width:28px;flex:none}
+.section-search{display:flex;align-items:center;gap:8px;background:var(--wash);border:1px solid var(--line);padding:7px 10px;border-radius:10px;color:var(--muted);margin-bottom:6px}
+.section-search input{color:var(--ink);min-width:0;width:100%;font-size:14px;border:0;background:none}
+.section-search:focus-within{outline:2px solid var(--accent)}
+.section-search input:focus-visible{outline:none}
+.index-result:empty{display:none}
+.index-result{display:block;margin-bottom:4px;color:var(--muted)}
+.route-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:13px 0 0}
+.route-links .chip{border-radius:8px;font-size:13px}
+.route-links small{font-weight:500;margin-right:3px}
+.math-wrap .katex{font-size:1.05em}
+.math-wrap .katex-display{overflow:auto}
+.math-wrap .katex-html{white-space:normal}
+.guide-panels details summary{flex-wrap:wrap;overflow-wrap:anywhere}
+.guide-panels details li,.check-question,.challenge label span,.practice-steps li,.why p,.step-tip p,.nudge p{overflow-wrap:anywhere;max-width:100%;min-width:0}
+.license-area{margin:10px auto 0;max-width:760px;color:var(--muted);font-size:12px}
+.license-area pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:740px){.map-nav{max-height:40dvh}.section-search input{font-size:16px}.route-links{gap:6px}.route-links .chip{font-size:12px}}
 </style>
 </head>
 <body>
 <header class="top"><div id="bar" class="row top-inner"></div></header>
-<main id="app"></main>
+<main id="app" class="math-wrap"></main>
 <dialog id="modal" aria-labelledby="modal-title"></dialog>
 <div id="notice" class="notice" role="status"></div>
 <noscript>请使用支持 JavaScript 的现代浏览器打开此文件。无需联网或密钥。</noscript>
+<!-- OFFLINE COURSE -->
 <script>
 'use strict';
 const icons = {
@@ -503,7 +534,7 @@ const mini = key => `<svg class="mini" viewBox="0 0 72 50" fill="none" stroke="c
   ellipse:'<ellipse cx="36" cy="25" rx="29" ry="17"/><path d="M2 25H70M36 2v46" opacity=".45"/><path d="M12.5 25 53.4 11.4 59.5 25" stroke="#dc702f"/><circle cx="12.5" cy="25" r="2" fill="currentColor"/><circle cx="59.5" cy="25" r="2" fill="currentColor"/>',
   derivative:'<path d="M3 29H69M29 3v44" opacity=".4"/><path d="M5 43Q17-10 35 22T68 6" stroke-width="2.4"/><path d="M16 2 57 44" stroke="#de7331" stroke-width="2.3"/><circle cx="35" cy="22" r="2.6" fill="#de7331" stroke="none"/>',
   mono:'<path d="M4 33H68M36 2V48" opacity=".4"/><path d="M5 5Q36 77 67 5" stroke-width="2.3"/><path d="M36 41Q51.5 41 67 5l-7 2m7-2 1 7" stroke="#de7331" stroke-width="2.5"/>'
-})[key]}</svg>`;
+})[key]||diagramIcon(key)}</svg>`;
 
 // BEGIN OFFLINE MATH LABS
 // The handbook builder embeds this block verbatim. Only the fixed numbers from
@@ -1217,6 +1248,128 @@ const topics={
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value).replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+// The source file also runs by itself as a short six-topic demonstration.
+// The release builder embeds the complete set of authored lessons and drills.
+const fullCourse = JSON.parse($('offline-course')?.textContent || 'null');
+const byTitle = new Map();
+const additions = new Map();
+const lessonsByKey = new Map();
+const addedMethods = {};
+const mathHTML = value => String(value).split(/\$([^$\n]+)\$/g).map((part,i)=>{
+  if(!(i%2)||!window.katex)return esc(part);
+  try{return window.katex.renderToString(part,{strict:'ignore',throwOnError:true,trust:false,maxExpand:500,maxSize:10});}
+  catch{return esc(part);}
+}).join('');
+const labFor = name => {
+  const scene=Object.values(experiments).find(item=>item.names.split(' ').includes(name));
+  if(scene)return scene;
+  if(['椭圆的几何性质','解析几何最值','直线与圆锥曲线'].includes(name))
+    return {lab:'焦距和轴长怎样联动？',hint:'左右对照椭圆与双曲线。两图固定 a = 5，观察半短轴或虚半轴改变时的焦距。',controls:[['长度 b',1,4,0.1,3]],render:eccentricityChart};
+  throw Error('缺少实验 '+name);
+};
+const numberKey = key => String(key).includes('/')?key:Number(key);
+const matchLine = text=>String(text).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,word=>'^'+word.normalize('NFKC'))
+  .normalize('NFKC').replace(/[−–—]/g,'-').replace(/[\s。]/g,'').replace(/[×·⋅]/g,'*').toLowerCase();
+const courseKey=text=>String(text).normalize('NFKC').toLowerCase().replace(/[\s$*·×^{}()\\_,，。]+/g,'');
+for(const item of fullCourse?.topics||[]){
+  const {id:key,name,book,chapter,summary,formula,tip,example}=item;
+  item.aliases=item.examples.flatMap(e=>e[4]);
+  item.links=item.examples.map(e=>e[0]);
+  byTitle.set(name,key);
+  lessonsByKey.set(key,item);
+  if(!topics[key]){
+    const scene=labFor(name);
+    topics[key]={
+      title:name,chapter,book,summary,formula,tip,tag:name,lab:scene.lab,
+      hint:scene.hint,controls:scene.controls,plot:scene.render,
+      goal:'想学'+name,note:'我会先确认适用条件，再使用 '+formula+' 需要特别留意的是，'+tip,
+      questions:[]
+    };
+    additions.set(key,[[name+' · 先看一个小例子',[example,tip]]]);
+  }
+  const list=additions.get(key)||[];
+  for (const [title,formulas,problem,steps,aliases,ref] of item.examples){
+    list.push([title,[...formulas,'例题　'+problem,...steps.slice(0,-1),'易错提醒　'+steps.at(-1)],ref]);
+  }
+  additions.set(key,list);
+  for(const drill of item.questions){
+    const tag=drill.method, slots=drill.variants.length, options=drill.options.length?drill.options:undefined;
+    const task={
+      ref:drill.id,tag,name:drill.name,text:drill.text,options,key:drill.answer,
+      value:options?undefined:drill.answer,worked:'答案：'+drill.answer,
+      sample:drill.sample,cue:drill.hint,error:'检查这一步 · '+tag,detail:tip,
+      solution:drill.why.split(/(?<=。)/).filter(Boolean),why:'再练一次，检查方法的使用条件。'
+    };
+    const idx=topics[key].questions.push(task)-1;
+    addedMethods[key+'-'+idx]={
+      name:tag,field:[drill.step,numberKey(drill.key)],
+      hint:drill.hint,demo:drill.reteach,scaffold:drill.reteach+'　回到原题。'+drill.hint,
+      slots,
+      next(r){
+        const [text,label,work,answer,why]=drill.variants[r%slots];
+        return {text,fields:[[label,numberKey(work)],['本题最终结果',numberKey(answer)]],
+          steps:[label+'，应填 '+work+'。',why]};
+      }
+    };
+  }
+}
+const featured = {
+  '高一':['三角函数图象','向量数量积','分段函数'],
+  '高二':['条件概率','线面角','导数与单调性'],
+  '高三':['二项分布','方差与标准差','直线与圆的位置关系']
+};
+const shortLabel={
+  '三角函数图象':'波峰与周期','向量数量积':'投影的正负','分段函数':'分界点取值',
+  '条件概率':'重新数分母','线面角':'斜线与射影','导数与单调性':'斜率过零点',
+  '二项分布':'成功次数','方差与标准差':'离散程度','直线与圆的位置关系':'相交或相切'
+};
+const diagramIcon = key => {
+  const t=topics[key];
+  const shapes={
+    sine:'M3 25 Q11 -10 20 25T37 25T54 25T70 25',
+    vector:'M8 42H65l-6 -4M8 42L48 7l-7 1m7 -1 -2 7M48 8V42',
+    space:'M6 38L48 7V38H6L24 47H66L48 38M41 38V31H48',
+    circle:'M34 4a21 21 0 1 0 0.1 0M5 33H68',
+    stats:'M8 43V30h7v13M22 43V19h7v24M36 43V7h7v36M50 43V26h7v17M3 43H67',
+    dice:'M7 6h56v38H7ZM7 18h56M7 31h56M26 6v38M45 6v38',
+    parabola:'M7 4Q29 78 66 5M17 38L58 13',
+    segment:'M5 33L34 9M35 22L66 40M35 18a4 4 0 1 0 .1 0'
+  };
+  const scene=t.plot, kind=scene===experiments.conditional.render?'dice':scene===experiments.sine.render?'sine':
+    scene===experiments.space.render?'space':scene===experiments.piece.render?'segment':
+    /向量|定理/.test(t.title)?'vector':/统计|概率|分布|计数|成对/.test(t.chapter)?'stats':
+    /圆|复数|几何/.test(t.chapter)?'circle':'parabola';
+  return '<path d="'+shapes[kind]+'" stroke-width="2.5" stroke-linejoin="round"/><circle cx="45" cy="18" r="3.5" stroke="none" fill="#d76228"/>';
+};
+const nameIndex=[];
+for(const [key,item] of lessonsByKey){
+  const names=[item.name,...item.aliases,...item.links];
+  names.forEach((word,i)=>nameIndex.push([courseKey(word),key,i===0]));
+}
+function courseMatch(text){
+  if(!fullCourse)return;
+  const q=courseKey(text);
+  if(!q)return;
+  let result,score=0;
+  for(const [token,key,title] of nameIndex){
+    if(!token||!q.includes(token)||(!title&&token.length<3&&q!==token))continue;
+    const weight=(q===token?10000:0)+token.length*10+(title?2:0);
+    if(weight>score){result=key;score=weight;}
+  }
+  return result;
+}
+function locateMethod(key,query){
+  const item=lessonsByKey.get(key);
+  if(!item)return '';
+  const compact=courseKey(query);
+  let best='',length=0;
+  for (const [title,,,,aliases] of item.examples)for(const value of [title,...aliases]){
+    const word=courseKey(value);
+    if(word.length>=2&&compact.includes(word)&&word.length>length){best=title;length=word.length;}
+  }
+  return best;
+}
+
 const topicKeys = Object.keys(topics);
 const questionCount=topicKeys.reduce((sum,key)=>sum+topics[key].questions.length,0);
 const busIndex=topics.seq.questions.findIndex(q=>q.bus);
@@ -1229,14 +1382,39 @@ const gradeIn = value => {
   if (/高考|一轮复习/.test(value)) return '高三';
 };
 function matchTopic(goal) {
+  if(fullCourse){
+    if(/错位|等差乘等比|[kxn]\s*[·*×]?\s*[23]\s*(?:\^\s*[kxn]|[ᵏˣⁿ])/i.test(goal))return 'sum';
+    if(/复合函数求导|链式法则/.test(goal))return 'derivative';
+    if(/圆锥曲线离心率/.test(goal))return 'ecc';
+    const exact=courseMatch(goal);
+    if(exact)return exact;
+    for(const [pattern,target] of [
+      [/三角函数|正弦图|三角图/,'三角函数图象'],[/解三角形/,'余弦定理'],
+      [/立体几何|空间几何/,'线面角'],[/数量积|点积|向量/,'向量数量积'],[/复数/,'复数的模'],
+      [/概率|条件事件/,'条件概率'],[/统计|方差/,'方差与标准差'],[/集合/,'交集'],
+      [/指数/,'指数函数'],[/对数/,'对数运算'],[/直线和圆|直线与圆/,'直线与圆的位置关系'],
+      [/组合|排列组合/,'组合'],[/函数/,'函数单调性']
+    ]) if(pattern.test(goal)&&!/(?:导数|求导)/.test(goal))return byTitle.get(target);
+  }
   if(/错位|求和|等差乘等比|[kxn]\s*[·*×]?\s*[23]\s*(?:\^\s*[kxn]|[ᵏˣⁿ])/i.test(goal))return 'sum';
   if(/离心率|双曲线|抛物线|圆锥曲线/.test(goal))return 'ecc';
   const patterns={seq:/等差|公差|数列|通项|项数/,ellipse:/椭圆|焦点|圆锥|半焦距/,derivative:/导数|复合函数|求导|切线|链式|斜率/,mono:/单调|增减|递增|递减|二次函数|函数性质/};
   return Object.keys(patterns).map(key=>({key,index:goal.search(patterns[key])})).filter(i=>i.index>=0).sort((a,b)=>a.index-b.index)[0]?.key;
 }
-const baseOrder=grade=>grade==='高一'?['mono','seq','ellipse','ecc','sum','derivative']:grade==='高三'?['derivative','ecc','sum','ellipse','seq','mono']:['seq','ecc','sum','ellipse','derivative','mono'];
+function baseOrder(grade){
+  if(fullCourse){
+    const names=featured[grade].map(name=>byTitle.get(name));
+    const ordered=[...lessonsByKey.keys()];
+    const rank=key=>{
+      const book=topics[key].book;
+      return book==='拓展与旧教材'?2:grade==='高三'?0:Number(book.startsWith('选择')!==(grade==='高二'));
+    };
+    return [...new Set([...names,...ordered.sort((a,b)=>rank(a)-rank(b))])];
+  }
+  return grade==='高一'?['mono','seq','ellipse','ecc','sum','derivative']:grade==='高三'?['derivative','ecc','sum','ellipse','seq','mono']:['seq','ecc','sum','ellipse','derivative','mono'];
+}
 const startingKey=(grade,goal)=>matchTopic(goal)||baseOrder(grade)[0];
-const initial=()=>({grade:'高二',goal:'我是高二学生，想学等差数列',key:'seq',attempts:[],notes:{},ratings:{},started:false,session:Date.now()});
+const initial=()=>({grade:'高二',goal:fullCourse?'我是高二学生，想学条件概率':'我是高二学生，想学等差数列',key:fullCourse?byTitle.get('条件概率'):'seq',attempts:[],notes:{},ratings:{},started:false,session:Date.now()});
 const storageKey='deeptutor-math-opc-v1';
 let persistent=true;
 function loadState() {
@@ -1331,11 +1509,12 @@ const packaged = location.pathname.split('/').pop() === encodeURIComponent('打�
 const handbookTopics = {seq:'等差数列',ellipse:'椭圆标准方程',ecc:'离心率',sum:'数列求和',derivative:'导数运算',mono:'函数单调性'};
 function handbookLink(key){
   if(!packaged)return '';
-  const topicName=handbookTopics[key];
-  const section=topicName?'#topic='+encodeURIComponent(topicName):'';
+  const topicName=handbookTopics[key]||topics[key]?.title;
+  const method=key&&locateMethod(key,state.goal);
+  const section=topicName?'#topic='+encodeURIComponent(topicName)+(method?'&method='+encodeURIComponent(method):''):'';
   return '<a class="handbook-link" target="_blank" rel="noopener" href="高中数学复习手册.html'+section+'">'+icon('book',19)
     +'<span>'+(topicName?'去复习手册看「'+topicName+'」':'打开高中数学复习手册')+' ↗</span>'
-    +(topicName?'':'<small>141 个知识点 · 240 组例题与自测</small>')+'</a>';
+    +(topicName?'':'<small>141 个知识点 · 550 组例题与自测</small>')+'</a>';
 }
 function header() {
   $('bar').innerHTML=`<button class="brand" type="button" data-action="home" aria-label="基于DeepTutor的AI家教，返回首页">${logo}<span><i>基于</i>DeepTutor<i>的</i>AI家教</span></button>
@@ -1361,10 +1540,13 @@ function home() {
         <div class="segment" role="group" aria-label="选择年级">${grades.map(g=>`<button type="button" data-action="grade" data-grade="${g}" aria-pressed="${g===grade}">${g}</button>`).join('')}</div>
       </div>
       <div class="composer">${icon('sparkle',21)}
-        <input id="goal" name="goal" required autocomplete="off" placeholder="例如，我是高二学生，想学椭圆" maxlength="100" value="${esc(goal)}">
+        <input id="goal" name="goal" required autocomplete="off" placeholder="例如，我是高二学生，想学条件概率" maxlength="100" value="${esc(goal)}">
         <button class="button big primary" type="submit">生成知识地图 ${icon('arrow')}</button>
       </div>
       <div class="samples" id="samples">${sampleButtons(samples)}</div>
+      ${fullCourse?`<div class="route-links"><small>直接练习</small>
+        ${['条件概率','向量数量积','三角函数周期','几何体体积','方差与标准差'].map(name=>`<button type="button" class="chip" data-action="spotlight" data-key="${byTitle.get(name)}">${name}</button>`).join('')}
+        <button type="button" class="link" data-action="paper">全部 ${questionCount} 题 ${icon('arrow',15)}</button></div>`:''}
       <div class="cases"><button class="bus-feature repair-feature" type="button" data-action="demo">
         ${icon('pen',23)}<span><strong>体验错步订正 · 第 6 项为什么算成了 23？</strong><small>补一步 → 独立换题 → 按结果补讲</small></span>${icon('arrow',18)}
       </button>
@@ -1373,18 +1555,20 @@ function home() {
       </button></div>
       <p class="alert" id="goal-alert" role="alert"></p>
     </form>
-    ${packaged?'<div class="handbook-band">'+handbookLink()+'<a class="link" target="_blank" rel="noopener" href="高中数学复习手册.html#topic='+encodeURIComponent('离心率')+'">直接看离心率的 7 种解法 ↗</a></div>':''}
+    ${packaged?'<div class="handbook-band">'+handbookLink()+'<a class="link" target="_blank" rel="noopener" href="高中数学复习手册.html#topic='+encodeURIComponent('三角函数图象')+'">试试三角函数的波形实验 ↗</a></div>':''}
     <div class="api-panel">${icon('config',23)}<div class="body">
       <strong>离线体验无需密钥</strong>
       <p>实时 AI 诊断和答疑请在完整版「数学家教」中配置自己的大模型 API，再选择家教模型。</p>
     </div><button class="button" data-action="api">配置大模型 API ${icon('arrow',15)}</button></div>
     <div class="footnote">${icon('lock',14)}<span>离线规则示例 · ${topicKeys.length} 个知识点 · ${questionCount} 道练习 · 此页不收取密钥</span></div>
+    ${fullCourse?'<details class="license-area"><summary>数学公式排版 · KaTeX 许可</summary>' + $('math-license').innerHTML + '</details>':''}
     ${state.started?`<div class="group helpstrip"><button class="link" data-action="resume">继续学习 · ${topic().title} ${icon('arrow',15)}</button><span>　</span><button class="link" data-action="reset">清空体验记录</button></div>`:''}
   </section>`;
 }
 function sampleButtons(samples) {
-  return samples.map(key=>`<button type="button" data-action="sample" data-key="${key}" aria-pressed="${startingKey(grade,goal)===key}">
-    ${mini(key)}<span><strong>${topics[key].title}</strong><small>${({seq:'数一数间隔',ecc:'看清 c 和 a',sum:'对齐同次幂',ellipse:'拖动椭圆上的点',derivative:'观察切线斜率',mono:'从左往右看'})[key]}</small></span>${icon('arrow',16)}
+  const selected=startingKey(grade,goal);
+  return samples.map(key=>`<button type="button" data-action="sample" data-key="${key}" aria-pressed="${selected===key}">
+    ${mini(key)}<span><strong>${topics[key].title}</strong><small>${({seq:'数一数间隔',ecc:'看清 c 和 a',sum:'对齐同次幂',ellipse:'拖动椭圆上的点',derivative:'观察切线斜率',mono:'从左往右看'})[key]||shortLabel[topics[key].title]||topics[key].chapter}</small></span>${icon('arrow',16)}
   </button>`).join('');
 }
 function updateGoal() {
@@ -1402,27 +1586,65 @@ function buildMap() {
   navigate('learn');
   if(!matchTopic(goal))say(`体验版提供 ${topicKeys.length} 个知识点，先从${grade}示例「${topic().title}」开始。`);
 }
+function catalogSearch(key) {
+  const t=topics[key],lesson=lessonsByKey.get(key);
+  return courseKey([t.title,t.chapter,t.book,...(lesson?.aliases||[]),...(lesson?.links||[])].join('|'));
+}
+const catalogTokens = new Map(topicKeys.map(key=>[key,catalogSearch(key)]));
+function filterIndex(el) {
+  const panel=el.closest('[data-catalog]'),q=courseKey(el.value);
+  let count=0;
+  for(const row of panel.querySelectorAll('[data-searchable]')){
+    row.hidden=!!q&&!catalogTokens.get(row.dataset.key).includes(q)&&!courseKey(row.dataset.searchable).includes(q);
+    if(!row.hidden)count++;
+  }
+  for(const group of panel.querySelectorAll('.topic-section')){
+    group.hidden=!group.querySelector('[data-searchable]:not([hidden])');
+    group.open=q?!group.hidden:group.dataset.active==='true';
+  }
+  panel.querySelector('[data-results]').textContent=q?(count?'找到 '+count+' 个结果':'没有找到，试试“向量”或“条件概率”'):'';
+}
+function filterControl(prompt){
+  return `<label class="section-search">${icon('focus',16)}<input data-lookup type="search" aria-label="${prompt}" placeholder="${prompt}" autocomplete="off" maxlength="80"></label>
+    <span class="fine index-result" data-results role="status"></span>`;
+}
+function chapterIndex(keys,render,selected=state.key) {
+  if(!fullCourse)return keys.map(render).join('');
+  const groups=new Map();
+  for(const key of keys){
+    const t=topics[key],chapter=t.chapter;
+    if(!groups.has(chapter))groups.set(chapter,[]);
+    groups.get(chapter).push(key);
+  }
+  return [...groups].map(([name,part])=>{
+    const active=part.includes(selected);
+    return `<details class="topic-section" data-active="${active}" ${active?'open':''}>
+      <summary><span>${esc(name)}</span><small>${part.length}</small></summary>
+      <div>${part.map(render).join('')}</div></details>`;
+  }).join('');
+}
 function mapContent() {
   const keys=order();
   const explored=keys.filter(key=>mastery(key)!=null).length;
   const weakKey=weak()[0];
+  const row=(key,i)=>{
+    const t=topics[key],score=mastery(key);
+    const label=fullCourse?t.book:i===0?'学习起点':t.chapter;
+    return `<button type="button" class="map-item" data-action="topic" data-key="${key}" data-searchable="${esc(t.title)}" ${key===state.key?'aria-current="page"':''}>
+      ${mini(key)}<span><small>${label}</small><strong>${t.title}</strong></span>
+      <span class="pct ${score==null?'':score<65?'weak':'good'}">${percentage(score)}</span>
+    </button>`;
+  };
   return `<div class="map-top">
       <div class="row"><h2>知识地图</h2><span class="pill">${state.grade}</span></div>
       <div class="track"><i style="width:${100*explored/keys.length}%"></i></div>
       <p class="fine">已测 ${explored} / ${keys.length} 个知识点</p>
     </div>
-    <nav class="map-nav" aria-label="知识点">
-    ${keys.map((key,i)=>{
-      const t=topics[key],score=mastery(key);
-      const label=i===0?'学习起点':state.grade==='高一'&&key!=='mono'?'拓展':key==='mono'&&state.grade!=='高一'?'基础回顾':t.chapter;
-      return `<button type="button" class="map-item" data-action="topic" data-key="${key}" ${key===state.key?'aria-current="page"':''}>
-        ${mini(key)}<span><small>${label}</small><strong>${t.title}</strong></span>
-        <span class="pct ${score==null?'':score<65?'weak':'good'}">${percentage(score)}</span>
-      </button>`;
-    }).join('')}</nav>
+    <div data-catalog>${fullCourse?filterControl('搜知识点或方法'):''}
+    <nav class="map-nav" aria-label="知识点">${chapterIndex([state.key,...keys.filter(key=>key!==state.key)],row)}</nav></div>
     ${weakKey?`<button class="noteline" data-action="practice" data-key="${weakKey}" data-index="${unanswered(weakKey)}"><strong class="amber">${unfinished(weakKey)?'继续订正':'薄弱点加练'}</strong><br>${topics[weakKey].title} · ${percentage(mastery(weakKey))} →</button>`:''}
     <div class="map-bottom">
-      <button class="link" data-action="paper">${icon('paper',16)}体验样卷 · ${questionCount} 题</button>
+      <button class="link" data-action="paper">${icon('paper',16)}分章练习 · ${questionCount} 题</button>
       <button class="link" data-action="progress">${icon('graph',16)}掌握度怎么算？</button>
       <button class="link" data-action="home">${icon('pen',16)}修改学习目标</button>
     </div>`;
@@ -1511,10 +1733,24 @@ const guides={
     ]]
   ]
 };
+for(const [key,lesson] of additions)guides[key]=[...(guides[key]||[]),...lesson];
+const existingDrills = new Map([[-1,['seq',0]],[-2,['seq',1]],[-7,['ellipse',0]],[-8,['ellipse',1]],[-49,['derivative',0]],[-214,['mono',0]],[-275,['mono',1]]]);
+function drillIndex(key,ref){
+  const entry=existingDrills.get(ref);
+  if(entry?.[0]===key)return entry[1];
+  return topics[key].questions.findIndex(q=>q.ref===ref);
+}
 function guidePanels(key){
+  const selected=locateMethod(key,state.goal);
+  const active=Math.max(0,guides[key].findIndex(([title])=>title===selected));
   return `<section class="guide-panels"><div class="row"><h2 class="card-title">${icon('book')}公式与解法</h2><small>${guides[key].length} 个讲解</small></div>
-    ${guides[key].map(([title,lines],i)=>`<details ${i===0?'open':''}><summary>${esc(title)} ${icon('down',16)}</summary>
-      <ol>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ol></details>`).join('')}
+    ${guides[key].map(([title,lines,ref],i)=>{
+      const linked=ref?drillIndex(key,ref):-1;
+      return `<details ${i===active?'open':''}><summary>${mathHTML(title)} ${icon('down',16)}</summary>
+        <ol>${lines.map(line=>`<li>${mathHTML(line)}</li>`).join('')}</ol>
+        ${linked>=0?`<button class="link method-link" data-action="practice" data-index="${linked}">练这个方法 · ${esc(topics[key].questions[linked].name)} ${icon('arrow',14)}</button>`:''}
+        </details>`;
+    }).join('')}
     <button class="button soft" data-action="practice">用一道题检查理解 ${icon('arrow')}</button>
     ${handbookLink(key)}
   </section>`;
@@ -1550,7 +1786,7 @@ function workspace() {
       <aside class="map sheet">${mapContent()}</aside>
       <section class="sheet">
         <div class="row topic-head">
-          <div><p class="fine">人教 A 版 · ${t.book}</p><h1 tabindex="-1">${t.title}</h1></div>
+          <div><p class="fine">${t.book==='拓展与旧教材'?'延伸阅读':'人教 A 版'} · ${t.book}</p><h1 tabindex="-1">${t.title}</h1></div>
           <button class="score" data-action="progress" aria-label="掌握度 ${percentage(score)}，查看计算方式">
             <small>${score<65?'掌握度 · 需巩固':'掌握度'}</small><strong class="${score<65?'low':''}">${percentage(score)}</strong>
           </button>
@@ -1606,15 +1842,17 @@ function navigate(target,key=state.key,i=unanswered(key),feedback=null,replace=f
   if(head)head.focus({preventScroll:true});
 }
 function paper() {
-  modal('高中数学 · 体验样卷',`<p>${questionCount} 道内置练习，按知识点和题型关联。任选一道开始作答。</p>
-    <div>${order().map(key=>topics[key].questions.map((q,i)=>{
-      const a=recent(key,i);
-      return `<button class="paper-line" data-action="practice" data-key="${key}" data-index="${i}">
-        <span><strong>${q.name}</strong><span class="group"><span class="pill">${topics[key].title}</span>
-        <small>${q.tag||topics[key].tag} · ${q.options?'选择题':'填空题'}</small></span></span>
-        <span class="inline">${a?`<small class="${a.correct?'accent':'amber'}">${a.correct?'已答对':locked(a)?checkName(a):'待订正'}</small>`:icon('arrow')}</span>
-      </button>`;
-    }).join('')).join('')}</div>
+  const row=key=>topics[key].questions.map((q,i)=>{
+    const a=recent(key,i);
+    return `<button class="paper-line" data-action="practice" data-key="${key}" data-index="${i}" data-searchable="${esc(q.name+' '+q.text+' '+(q.tag||''))}">
+      <span><strong>${esc(q.name)}</strong><span class="group"><span class="pill">${topics[key].title}</span>
+      <small>${esc(q.tag||topics[key].tag)} · ${q.options?'选择题':'填空题'}</small></span></span>
+      <span class="inline">${a?`<small class="${a.correct?'accent':'amber'}">${a.correct?'已答对':locked(a)?checkName(a):'待订正'}</small>`:icon('arrow')}</span>
+    </button>`;
+  }).join('');
+  modal('高中数学 · 分章练习',`<p>${questionCount} 道原创练习。选一道独立作答，卡住时再做同方法验证。</p>
+    <div data-catalog>${fullCourse?filterControl('搜章节、题干或方法'):''}
+    ${chapterIndex([state.key,...order().filter(k=>k!==state.key)],row)}</div>
     <div class="tip">${icon('info')}<span>导入自己的试卷，请在 DeepTutor 源码版「我的试卷」中添加带文字层的 PDF。本地拆题与知识点分类无需大模型 API。</span></div>`);
 }
 function progress(){
@@ -1766,7 +2004,7 @@ function drawLab() {
   const [v,u]=values();
   const charts={seq:seriesChart,ellipse:ellipseChart,ecc:eccentricityChart,sum:shiftedChart,
     derivative:x=>curveChart(x,true),mono:x=>curveChart(x,false)};
-  const [content,metrics]=charts[state.key](v,u);
+  const [content,metrics]=(charts[state.key]||topic().plot)(v,u);
   $('graph').innerHTML=content;
   $('graph').setAttribute('aria-label',topic().lab+'。'+metrics.join('，'));
   $('readout').innerHTML=metrics.map(m=>`<span>${m}</span>`).join('');
@@ -1798,7 +2036,7 @@ function togglePlay() {
   timer=setInterval(()=>{
     const next=values()[0]+jump;
     adjust(0,next>max+1e-8?min:next);
-  },state.key==='seq'||state.key==='sum'?900:state.key==='mono'||state.key==='ecc'?100:54);
+  },topic().plot?Math.max(100,Math.min(900,6000*step/(max-min))):state.key==='seq'||state.key==='sum'?900:state.key==='mono'||state.key==='ecc'?100:54);
 }
 function dragTo(event,graph) {
   const box=graph.getBoundingClientRect();
@@ -1829,7 +2067,7 @@ document.addEventListener('pointermove',event=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLab();});
 const letters='ABCD';
-const solution=q=>`<ol class="practice-steps">${q.solution.map(step=>`<li>${step}</li>`).join('')}</ol>`;
+const solution=q=>`<ol class="practice-steps">${q.solution.map(step=>`<li>${mathHTML(step)}</li>`).join('')}</ol>`;
 const realAI=()=>`<div class="row spacer"><span class="rule">${icon('info',14)}离线规则示例 · 非实时 AI</span>${apiLink('实时 AI 诊断与答疑如何配置？')}</div>`;
 function practice() {
   if(result)return diagnosis(result);
@@ -1851,7 +2089,7 @@ function practice() {
       <button type="button" class="link" data-action="hint">${icon('light')}给我提示</button>
       <button type="button" class="link muted" data-action="erase">清空</button>
     </div><button type="submit" class="button primary big">提交作答 ${icon('arrow')}</button></div>
-    <div id="hint" class="tip spacer" hidden>${icon('light')}<span>${q.cue}</span></div>
+    <div id="hint" class="tip spacer" hidden>${icon('light')}<span>${mathHTML(q.cue)}</span></div>
     ${realAI()}
   </form>`;
 }
@@ -1926,6 +2164,15 @@ const errorPatterns={
   'mono-1':/m\+2(≥|>=)3/
 };
 function explain(q,work,parsed) {
+  if(q.ref){
+    const evidence=matchLine(work.split(/\r?\n/)[0])===matchLine(q.sample)&&work.split(/\r?\n/).length<=2?work.split(/\r?\n/)[0]:'';
+    if(evidence&&parsed&&matches(q,parsed))return {
+      title:'结果正确，过程还要核对',detail:'最后的结果与示例错式冲突。请独立完成下面的验证，本次不计分。',correct:false,conflict:true,evidence
+    };
+    if(evidence)return {title:q.error,detail:q.cue,correct:false,evidence};
+    if(matches(q,parsed))return {title:needsWork()?'已订正，答案正确':'答案正确',detail:'已核对结果。再看一遍关键步骤，检查自己的推理。',correct:true};
+    return {title:'先独立检查关键步骤',detail:'只凭答案无法确定卡点。请从下面的问题开始，暂不展示原题解法。',correct:false};
+  }
   const simplify=text=>normalized(text).replace(/[\s,。.!:]/g,'').toLowerCase();
   const steps=simplify(work.split(/\r?\n/).slice(0,-1).join('\n'));
   const sampleSteps=simplify(q.sample.split('\n').slice(0,-1).join('\n'));
@@ -2153,6 +2400,7 @@ const methods={
     next:endpointTask
   }
 };
+Object.assign(methods,addedMethods);
 function fieldValue(raw,key){
   const value=normalized(raw).toLowerCase();
   if(typeof key==='number'||String(key).includes('/')){
@@ -2167,7 +2415,7 @@ function fieldValue(raw,key){
 function freshPath(){
   return {repairs:[],trials:[],drafts:[],stage:'repair'};
 }
-const locked=a=>!!a?.path&&a.path.stage!=='passed';
+const locked=a=>!!a?.path&&!['passed','review'].includes(a.path.stage);
 const pendingCheck=(key=state.key,i=index)=>{
   const a=recent(key,i);
   return locked(a)?a:null;
@@ -2181,6 +2429,7 @@ function checkName(a){
   if(phase==='repair')return '待补错步';
   if(phase==='transfer')return '待独立换题';
   if(phase==='reteach')return '已补讲，待再测';
+  if(phase==='review')return '需回顾原题';
   return a.path.trials.length>1?'补讲后通过':'换题通过';
 }
 function mark(i,kind,success){
@@ -2197,14 +2446,15 @@ function mark(i,kind,success){
 }
 function gradeWork() {
   const q=question(),work=$('answer').value.trim(), parsed=extract(q,work);
-  if(!parsed) {
+  const stepOnly=q.ref&&matchLine(work)===matchLine(q.sample);
+  if(!parsed&&!stepOnly) {
     $('answer-alert').textContent=q.bus?'请把时刻换算成比 6:00 晚的分钟数，在最后一行填一个整数。本次未计分。':q.options?'请点选一个选项，或在最后一行写「答案：选项字母」。本次未计分。':'请在最后一行写「答案：数值」，支持负数、小数和分数。本次未计分。';
     $('answer').focus();return;
   }
   const feedback=explain(q,work,parsed);
   const first=attemptsFor().find(a=>a.index===index);
   const kind=feedback.conflict?null:!first?'first':feedback.correct&&!first.correct?'retry':null;
-  const entry={key:state.key,index,work,answer:parsed.label,...feedback,...mark(index,kind,feedback.correct),stamp:Date.now()};
+  const entry={key:state.key,index,work,answer:parsed?.label||'仅提交步骤',...feedback,...mark(index,kind,feedback.correct),stamp:Date.now()};
   if(!feedback.correct)entry.path=freshPath();
   state.attempts.push(entry);
   delete workDrafts[qid()];
@@ -2234,10 +2484,10 @@ function assessCheck(form){
     if(valid[0])p.stage='transfer';
   }else{
     p.trials.push({...record,round});
-    p.stage=valid.every(Boolean)?'passed':'reteach';
+    p.stage=valid.every(Boolean)?'passed':method.slots&&p.trials.length>=method.slots?'review':'reteach';
     if(p.stage==='passed'){
       const first=attemptsFor().find(entry=>entry.index===a.index);
-      p.grade=mark(a.index,first?.correct?null:'transfer',true);
+      p.grade=mark(a.index,first?.correct||round>=method.slots?null:'transfer',true);
     }
   }
   p.drafts=[];
@@ -2324,7 +2574,7 @@ function checkForm(fields,drafts,label){
   return `<form class="challenge" id="check-form" autocomplete="off">
     ${fields.map(([text,key],i)=>{
       const placeholder=typeof key==='number'||String(key).includes('/')?'填写数值或分数':'填写标明的符号';
-      return `<label for="check-${i}"><span>${esc(text)}</span>
+      return `<label for="check-${i}"><span>${mathHTML(text)}</span>
         <input type="text" maxlength="40" id="check-${i}" data-check-input="${i}" placeholder="${placeholder}" value="${esc(drafts[i]??'')}" spellcheck="false"></label>`;
     }).join('')}
     <p id="check-alert" class="alert" role="alert"></p>
@@ -2350,27 +2600,27 @@ function checkPanel(a){
     body=`<div class="why warn">
       <div class="row"><h2 id="method-heading" tabindex="-1">${esc(a.title)}</h2><span class="pill warn">待补错步</span></div>
       ${a.evidence?`<p class="evidence">核对这一步　${esc(a.evidence)}</p>`:''}
-      <p>${esc(a.detail)}</p>
+      <p>${mathHTML(a.detail)}</p>
       <details class="spacer"><summary>我的原作答 · ${esc(a.answer)}</summary><blockquote class="quote">${esc(a.work)}</blockquote></details>
     </div>
     ${scoreLine(a)}
     <div><h3>只改这一步 · ${m.name}</h3><p class="original">原题　${esc(q.text)}</p></div>
     ${repair?`<div class="nudge"><strong>「${esc(repair.values[0])}」还不对，${p.repairs.length===1?'先看一个小例子':'换个角度再试试'}</strong>
-      ${p.repairs.length===1?`<p>${m.demo}</p><p>${m.hint}</p>`:`<p>${m.scaffold}</p>`}</div>`:`<details class="step-tip"><summary>卡住了？看一句提示</summary><p>${m.hint}</p></details>`}
+      ${p.repairs.length===1?`<p>${mathHTML(m.demo)}</p><p>${mathHTML(m.hint)}</p>`:`<p>${mathHTML(m.scaffold)}</p>`}</div>`:`<details class="step-tip"><summary>卡住了？看一句提示</summary><p>${mathHTML(m.hint)}</p></details>`}
     ${checkForm([m.field],p.drafts,repair?'重新检查这一步':'检查这一步')}`;
   }else if(p.stage==='transfer'){
     const task=m.next(nextVariant(a.key,a.index));
     body=`<div class="why"><div class="row">
-      <h2 id="method-heading" tabindex="-1">${trial?'补讲后，换一道新题再试':'这一步改对了，换道题独立试试'}</h2>
+      <h2 id="method-heading" tabindex="-1">${nextVariant(a.key,a.index)>=m.slots?'这道变式已做过，复习不加分':trial?'补讲后，换一道新题再试':'这一步改对了，换道题独立试试'}</h2>
       <span class="pill">第 ${p.trials.length+1} 次检测</span></div>
       <p>同一方法 · ${m.name}。只改对原题的一步，掌握度暂时不变。</p></div>
-      <h3 class="check-question">${esc(task.text)}</h3>
+      <h3 class="check-question">${mathHTML(task.text)}</h3>
       ${checkForm(task.fields,p.drafts,'提交换题验证')}`;
   }else{
     const task=m.next(trial.round);
     body=`<div class="why ${ok?'':'warn'}">
       <div class="row"><h2 id="method-heading" tabindex="-1">${trialResult(trial)}</h2><span class="pill ${ok?'':'warn'}">${checkName(a)}</span></div>
-      <p>${esc(task.text)}</p>
+      <p>${mathHTML(task.text)}</p>
       ${task.fields.map(([prompt],i)=>`<p class="check-answer"><span>${esc(prompt)}</span>
         <strong class="${trial.valid[i]?'accent':'amber'}">${esc(trial.values[i])} · ${trial.valid[i]?'正确':'待改'}</strong></p>`).join('')}
     </div>
@@ -2382,16 +2632,20 @@ function checkPanel(a){
           <button class="button" data-action="review">回看练习</button></div>
       </div>`:`<div class="reteach"><h3>针对性补讲 · ${trial.valid[0]?'从关键步骤到结果':m.name}</h3>
         <p>${trial.valid[0]?'保留第一步，重点看接下来的运算与题目要求。':trial.valid[1]?'第二个数值虽然正确，但暂时无法确认方法。对照题设，试着说出第一步的依据。':'先圈出题目中的已知条件，跟着下面的步骤重新计算。'}</p>
-        <ol class="practice-steps">${task.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div>
-        <div class="row"><small>本次不加分。下一题会换数据，不能照抄这题的答案。</small>
-        <button class="button primary" data-action="retest">再换一题验证 ${icon('arrow')}</button></div>`}`;
+        <ol class="practice-steps">${task.steps.map(s=>`<li>${mathHTML(s)}</li>`).join('')}</ol></div>
+        ${p.stage==='review'?`<div class="nudge"><strong>先回到原题理清方法</strong>
+        <p>本组新题已经用完，这次不加分。完整重做后可再练同组变式，复习旧变式不再作为独立通过的依据。</p>
+        <div class="group"><button class="button primary" data-action="practice" data-index="${a.index}">回原题重做</button>
+        <button class="button" data-action="learn">回看讲解与实验</button></div></div>`:
+        `<div class="row"><small>本次不加分。下一题会换数据，不能照抄这题的答案。</small>
+        <button class="button primary" data-action="retest">再换一题验证 ${icon('arrow')}</button></div>`}`}`;
   }
   return `<section class="diagnosis">${steps}${body}${realAI()}</section>`;
 }
 function diagnosis(a) {
   if(a.path)return checkPanel(a);
   const q=question(),other=followUp(a),follow=topic().questions[other],open=needsWork(state.key,other);
-  const retry=other===index;
+  const retry=other===index&&q.bus;
   const nextLabel=retry?'订正公交题':open?'回原题订正':a.correct?'换一题再练':'练推荐题';
   const heading=open?'还有一道同知识点错题':a.correct?'同一知识点，再试一种问法':'薄弱点推荐 · '+topic().tag;
   const pairDone=state.key==='seq'&&[0,busIndex].includes(index)&&recent('seq',0)?.correct&&recent('seq',busIndex)?.correct;
@@ -2403,7 +2657,7 @@ function diagnosis(a) {
     <div class="why ${a.correct?'':'warn'}">
       <div class="row"><h2>${esc(a.title)}</h2><span class="pill ${a.correct?'':'warn'}">${a.correct?'答对':'待订正'}</span></div>
       ${a.evidence?`<p class="evidence">核对这一步　${esc(a.evidence)}</p>`:''}
-      <p>${esc(a.detail)}</p>
+      <p>${mathHTML(a.detail)}</p>
       ${closed?`<p>常见误区　${esc(q.detail)}</p>`:''}
       <details class="spacer"><summary>我的作答 · ${esc(a.answer)}</summary>
         <blockquote class="quote">${esc(a.work)}</blockquote></details>
@@ -2420,7 +2674,7 @@ function diagnosis(a) {
         ${showNotes?`<button class="button primary" data-action="notes">${icon('notes')}写总结并归档</button>`:
         `<button class="button primary" data-action="practice" data-index="${other}">${nextLabel} ${icon('arrow')}</button>`}
         ${a.correct||retry?'':`<button class="button" data-action="practice" data-index="${index}">订正本题</button>`}
-        ${closed&&!pairDone?`<button class="button" data-action="practice" data-index="${other}">继续练习</button>`:''}
+        ${closed&&!pairDone&&other!==index?`<button class="button" data-action="practice" data-index="${other}">继续练习</button>`:''}
         ${pairDone&&!recent('seq',1)?.correct?`<button class="button" data-action="practice" data-index="1">再练第 2 题</button>`:''}
         <button class="button" data-action="review">回看练习</button>
         <button class="link" data-action="learn">再看实验</button>
@@ -2511,7 +2765,7 @@ function markdown() {
   for(const key of order()){
     const t=topics[key], entries=attemptsFor(key),note=state.notes[key];
     if(key!==state.key&&!entries.length&&!note)continue;
-    out.push('## '+t.title,'','人教 A 版 · '+t.book+' · '+t.chapter+' · 掌握度 '+percentage(mastery(key)),'',
+    out.push('## '+t.title,'',(t.book==='拓展与旧教材'?'延伸阅读 · ':'人教 A 版 · ')+t.book+' · '+t.chapter+' · 掌握度 '+percentage(mastery(key)),'',
       t.summary,'',t.formula,'',t.tip,'');
     for(const [title,lines] of guides[key])out.push('### '+title,'',...lines.map((line,i)=>(i+1)+'. '+line),'');
     if(note)out.push('### 我的总结','',mdQuote(note),'');
@@ -2568,6 +2822,7 @@ document.addEventListener('submit',event=>{
 document.addEventListener('input',event=>{
   const el=event.target;
   if(el.id==='goal'){goal=el.value;updateGoal();}
+  if(el.hasAttribute('data-lookup'))filterIndex(el);
   if(el.id==='answer')setWork(el.value);
   if(el.dataset.checkInput!=null&&result&&result===pendingCheck()){
     result.path.drafts[Number(el.dataset.checkInput)]=el.value;
@@ -2592,8 +2847,14 @@ document.addEventListener('click',event=>{
   switch(action) {
     case 'home':case 'review':case 'notes':case 'learn':navigate(action);break;
     case 'resume':restorePage(state.resume,'learn',false);break;
-    case 'topic':navigate('learn',key);break;
+    case 'topic':
+      if(!state.started)state={...state,started:true,grade,goal:'我是'+grade+'学生，想学'+topics[key].title};
+      navigate('learn',key);break;
     case 'retest':tryAnother();break;
+    case 'spotlight':
+      state={...state,grade,goal:'我是'+grade+'学生，想学'+topics[key].title,started:true};
+      if(!recent(key,0)&&!workDrafts[key+'-0'])workDrafts[key+'-0']=topics[key].questions[0].sample;
+      navigate('practice',key,0);break;
     case 'demo':
       if(!state.started)state={...state,grade,goal:`我是${grade}学生，想学等差数列`,started:true};
       if(!needsWork('seq',0)&&!workDrafts['seq-0'])workDrafts['seq-0']=topics.seq.questions[0].sample;
@@ -2603,7 +2864,9 @@ document.addEventListener('click',event=>{
       navigate('practice','seq',busIndex);break;
     case 'bus-stop':drawBus(Number(button.dataset.stop));rememberPage(true);break;
     case 'replay-bus':navigate('practice','seq',busIndex,recent('seq',busIndex));break;
-    case 'practice':navigate('practice',key,i==null?unanswered(key):Number(i));break;
+    case 'practice':
+      if(!state.started)state={...state,started:true,grade,goal:'我是'+grade+'学生，想学'+topics[key].title};
+      navigate('practice',key,i==null?unanswered(key):Number(i));break;
     case 'api':apiGuide();break;
     case 'map':modal('我的学习计划',`<div class="map">${mapContent()}</div>`);break;
     case 'close':closeModal();break;
@@ -2653,7 +2916,24 @@ document.addEventListener('click',event=>{
 window.addEventListener('popstate',event=>restorePage(event.state));
 let initialPage;
 try{initialPage=history.state;}catch{}
-restorePage(initialPage);
+function openByName(){
+  if(!fullCourse)return false;
+  const params=new URLSearchParams(location.hash.slice(1));
+  const name=params.get('practice')||params.get('topic');
+  const key=byTitle.get(name);
+  if(!key)return false;
+  const wasStarted=state.started;
+  if(!wasStarted)state={...state,started:true,goal:'我想学'+topics[key].title};
+  const ref=Number(params.get('drill'));
+  const found=drillIndex(key,ref);
+  const i=validQuestion(key,found)?found:-1;
+  navigate(params.has('practice')?'practice':'learn',key,i<0?unanswered(key):i,null,true);
+  return true;
+}
+if(!initialPage||initialPage.session!==state.session){
+  if(!openByName())restorePage(initialPage);
+}else restorePage(initialPage);
+window.addEventListener('hashchange',openByName);
 </script>
 </body>
 </html>

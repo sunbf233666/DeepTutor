@@ -21,6 +21,9 @@
     button { border:1px solid var(--line); border-radius:7px; padding:7px 13px; background:white; font-size:14px; line-height:1.5 }
     button:hover,button[aria-pressed=true] { background:var(--jade); border-color:#9cc8b8; color:var(--green) }
     button.primary { background:var(--green); border-color:var(--green); color:white; font-weight:650 }
+    #practice { text-decoration:none; font-size:14px; color:var(--green); font-weight:600; padding:6px 8px }
+    #practice:hover { text-decoration:underline }
+    @media print { #practice { display:none } }
     button.primary:hover { background:#084c41 }
     button.bare { border-color:transparent; background:transparent; color:var(--green); padding-inline:6px }
     button.bare:hover { text-decoration:underline }
@@ -248,6 +251,7 @@
           <svg width="14" height="17" viewBox="0 0 16 19" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12v15l-6-4-6 4z"/></svg>
           <span>收藏</span>
         </button>
+        <a id="practice" hidden target="_blank" rel="noopener">练一练 ↗</a>
         <button id="print">打印本节</button>
         <button id="jump" class="primary">去自测 ↓</button>
       </div>
@@ -596,6 +600,10 @@ $('#all-steps').onclick = () => showSteps(shown === current.method.steps.length 
 $('#next-step').onclick = () => showSteps(shown + 1)
 function renderMethod() {
   const {chapter,topic,method,id} = current
+  const practice = $('#practice')
+  practice.hidden = location.pathname.split('/').pop() !== encodeURIComponent('高中数学复习手册.html')
+  practice.textContent = method.drill ? '练这个方法 ↗' : '练这个知识点 ↗'
+  practice.href = '打开体验.html#practice=' + encodeURIComponent(topic.name) + (method.drill ? '&drill=' + method.drill : '')
   const prefix = chapter.number ? '第 ' + chapter.number + ' 章　' : ''
   $('#path').textContent = chapter.book + ' / ' + prefix + chapter.title
   $('#topic').textContent = topic.name + '　·　方法 ' + (topic.methods.indexOf(method) + 1) + ' / ' + topic.methods.length
@@ -608,7 +616,9 @@ function renderMethod() {
   nav.replaceChildren()
   nav.hidden = topic.methods.length === 1
   for (const item of methods.filter(entry => entry.topic === topic)) {
-    const link = button(item.method.title.split(' · ')[0], () => choose(item))
+    const parts = item.method.title.split(' · ')
+    const label = parts[0] === '选读' || parts[0] === '补充方法' || parts[0] === '拓展训练' ? parts.at(-1) : parts[0]
+    const link = button(label, () => choose(item))
     link.setAttribute('aria-pressed', String(item === current))
     link.title = item.method.title
     nav.append(link)

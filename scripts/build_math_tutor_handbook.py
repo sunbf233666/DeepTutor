@@ -21,6 +21,18 @@ TEMPLATE = ROOT / "scripts/resources/math_tutor_handbook.zh-CN.html"
 DEMO = ROOT / "examples/math-tutor-opc/index.html"
 KATEX = ROOT / "web/node_modules/katex"
 DEFAULT = ROOT.parent / "高中数学复习手册.html"
+MISTAKES = ROOT / "scripts/resources/math_tutor_errors.zh-CN.json"
+# Preserve the thirteen existing exercises and their stored browser indices.
+# These seven bank questions are already present in that set.
+SPECIAL = {
+    "等差数列": "seq",
+    "数列求和": "sum",
+    "椭圆标准方程": "ellipse",
+    "离心率": "ecc",
+    "导数运算": "derivative",
+    "函数单调性": "mono",
+}
+REPRESENTED = {-1, -2, -7, -8, -49, -214, -275}
 
 
 def handbook_data() -> list[dict]:
@@ -31,6 +43,7 @@ def handbook_data() -> list[dict]:
     from deeptutor.services.practice.tutor_coach import numeric_answer
     from deeptutor.services.practice.tutor_guides import GUIDES
     from deeptutor.services.practice.tutor_lessons import lesson_for
+    from deeptutor.services.practice.tutor_method_drills import LINKS
 
     chapters = []
     seen = set()
@@ -48,7 +61,14 @@ def handbook_data() -> list[dict]:
                     or numeric_answer(guide.check.answer) is None
                 ):
                     raise ValueError(f"讲解或自测不完整：{name} · {guide.title}")
-                methods.append({**guide._asdict(), "check": guide.check._asdict()})
+                heading = guide.title.partition(" · ")[0]
+                methods.append(
+                    {
+                        **guide._asdict(),
+                        "check": guide.check._asdict(),
+                        "drill": LINKS.get(name, {}).get(heading),
+                    }
+                )
             topics.append(
                 {"name": name, "summary": lesson_for(name)["summary"], "methods": methods}
             )
@@ -56,6 +76,122 @@ def handbook_data() -> list[dict]:
     if set(GUIDES) != seen:
         raise ValueError(f"讲解没有对应章节：{set(GUIDES) - seen}")
     return chapters
+
+
+def experience_data() -> dict:
+    """Build from original, locally authored drills only. Never touch a student's bank."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from deeptutor.services.practice.exam_schema import CURRICULUM
+    from deeptutor.services.practice.tutor_coach import numeric_answer
+    from deeptutor.services.practice.tutor_drills import drills
+    from deeptutor.services.practice.tutor_guides import GUIDES
+    from deeptutor.services.practice.tutor_lessons import lesson_for
+    from deeptutor.services.practice.tutor_mandatory_drills import mandatory_drills
+    from deeptutor.services.practice.tutor_method_drills import LINKS, method_drills
+    from deeptutor.services.practice.tutor_repairs_advanced import REPAIRS as advanced
+    from deeptutor.services.practice.tutor_repairs_core import REPAIRS as core
+    from deeptutor.services.practice.tutor_repairs_focus import REPAIRS as focus
+    from deeptutor.services.practice.tutor_repairs_focus import WORKINGS as existing
+    from deeptutor.services.practice.tutor_review_drills import review_drills
+    from deeptutor.services.practice.tutor_workings_advanced import WORKINGS as elective
+    from deeptutor.services.practice.tutor_workings_core import WORKINGS as required
+    from deeptutor.services.practice.tutor_workings_reviewed import WORKINGS as extra
+
+    all_questions = (*drills(), *mandatory_drills(), *review_drills(), *method_drills())
+    plans = {**advanced, **core, **focus}
+    workings = {**elective, **required, **existing, **extra}
+    examples = json.loads(MISTAKES.read_text(encoding="utf-8"))
+    seen = {q["id"] for q in all_questions}
+    if (
+        len(seen) != len(all_questions)
+        or seen != set(plans)
+        or set(map(int, examples)) != seen - REPRESENTED
+    ):
+        raise ValueError("练习编号、示例错式与订正计划未对齐")
+    topics = []
+    for book, _, chapter, names in CURRICULUM:
+        for name in names.split():
+            questions = []
+            own = [q for q in all_questions if q["tags"][0] == name]
+            for q in own:
+                qid = q["id"]
+                if qid in REPRESENTED:
+                    continue
+                plan = plans[qid]
+                labels, answers = workings[qid]
+                if isinstance(labels, str):
+                    labels = (labels,) * len(answers)
+                tasks = []
+                for v, label, key in zip(plan.variants, labels, answers, strict=True):
+                    if not label or numeric_answer(key) is None or numeric_answer(v.answer) is None:
+                        raise ValueError(f"无效变式 {qid}")
+                    tasks.append([v.prompt, label, key, v.answer, v.why])
+                questions.append(
+                    {
+                        "id": qid,
+                        "name": q["title"],
+                        "text": q["text"],
+                        "options": q["options"],
+                        "answer": q["answer"],
+                        "why": q["explanation"],
+                        "sample": examples[str(qid)],
+                        "method": plan.method,
+                        "step": plan.step.prompt,
+                        "key": plan.step.answer,
+                        "hint": plan.hint,
+                        "reteach": plan.reteach,
+                        "variants": tasks,
+                    }
+                )
+            if not own or not (questions or name in SPECIAL):
+                raise ValueError(f"没有配套练习 {name}")
+            lesson = lesson_for(name)
+            topics.append(
+                {
+                    "name": name,
+                    "chapter": chapter,
+                    "book": book,
+                    "questions": questions,
+                    "id": SPECIAL.get(name, f"p{abs(own[0]['id'])}"),
+                    "summary": lesson["summary"],
+                    "tip": lesson["pitfall"],
+                    "formula": lesson["formula"],
+                    "example": lesson["example"],
+                    "examples": [
+                        [
+                            g.title,
+                            [g.cue, *g.formulas],
+                            g.problem,
+                            [*g.steps, g.trap],
+                            list(g.aliases),
+                            LINKS.get(name, {}).get(g.title.partition(" · ")[0]),
+                        ]
+                        for g in GUIDES[name]
+                    ],
+                }
+            )
+    return {"topics": topics, "methods": sum(len(t["examples"]) for t in topics)}
+
+
+def build_experience() -> bytes:
+    """Ship one self-contained exercise page with embedded KaTeX and original data."""
+    demo = DEMO.read_text(encoding="utf-8")
+    data = json.dumps(experience_data(), ensure_ascii=False, separators=(",", ":"))
+    assets = [
+        "<style>" + _math_css() + "</style>",
+        "<script>" + (KATEX / "dist/katex.min.js").read_text(encoding="utf-8") + "</script>",
+        '<script id="offline-course" type="application/json">'
+        + data.replace("<", r"\u003c")
+        + "</script>",
+        '<template id="math-license"><pre>'
+        + escape((KATEX / "LICENSE").read_text(encoding="utf-8"))
+        + "</pre></template>",
+    ]
+    marker = "<!-- OFFLINE COURSE -->"
+    if demo.count(marker) != 1:
+        raise ValueError("离线体验页缺少课程插入点")
+    return demo.replace(marker, "\n".join(assets)).encode("utf-8")
 
 
 def _math_css() -> str:
@@ -103,16 +239,22 @@ def build_handbook() -> bytes:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT)
+    parser.add_argument("--demo-output", type=Path, help="另生成完整的离线练习页")
     parser.add_argument("--check", action="store_true", help="检查输出是否与当前课程一致，不写文件")
     args = parser.parse_args()
-    page = build_handbook()
-    if args.check:
-        if not args.output.is_file() or args.output.read_bytes() != page:
-            parser.error("复习手册缺失或与当前课程不同，请重新生成。")
-    else:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_bytes(page)
-    print(f"{args.output} ({len(page):,} bytes)")
+    outputs = [(args.output, build_handbook())]
+    if args.demo_output:
+        if args.demo_output.resolve() == args.output.resolve():
+            parser.error("体验页和手册需要不同的输出路径。")
+        outputs.append((args.demo_output, build_experience()))
+    for path, page in outputs:
+        if args.check:
+            if not path.is_file() or path.read_bytes() != page:
+                parser.error(f"{path} 缺失或与当前课程不同，请重新生成。")
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(page)
+        print(f"{path} ({len(page):,} bytes)")
 
 
 if __name__ == "__main__":

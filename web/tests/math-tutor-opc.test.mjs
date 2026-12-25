@@ -10,6 +10,8 @@ const source = readFileSync(
   'utf8'
 )
 
+const extended = source.includes('id="offline-course"')
+const questionCount = extended ? 169 : 13
 const storageKey = 'deeptutor-math-opc-v1'
 function lesson(t, url = 'https://offline.example.invalid/', prior) {
   const errors = []
@@ -49,13 +51,13 @@ function lesson(t, url = 'https://offline.example.invalid/', prior) {
   }
   function openQuestion(key, i) {
     click('[data-action=paper]')
-    assert.equal(document.querySelectorAll('.paper-line').length, 13)
+    assert.equal(document.querySelectorAll('.paper-line').length, questionCount)
     click(`.paper-line[data-key="${key}"][data-index="${i}"]`)
   }
   function snapshot() {
     return JSON.parse(dom.window.localStorage.getItem(storageKey))
   }
-  return { get, click, input, submit, check, openQuestion, snapshot, document }
+  return { get, click, input, submit, check, openQuestion, snapshot, document, w: dom.window }
 }
 
 test('repair one step, solve a new problem, correct the original and export the evidence', t => {
@@ -312,7 +314,7 @@ test('new lessons explain the formulas, update their diagrams and export the der
 
 test('all thirteen exercises can be started and answered from the sample paper', t => {
   const { get, click, submit, openQuestion, document } = lesson(t)
-  assert.match(get('.footnote').textContent, /13 道练习/)
+  assert.match(get('.footnote').textContent, new RegExp(questionCount + ' 道练习'))
   click('[data-action=api]')
   assert.match(get('#modal').textContent, /刷新列表/)
   assert.equal(document.querySelector('#modal input'), null)
@@ -341,11 +343,150 @@ test('only the published name links to the companion handbook in the same direct
   const packet = lesson(t, 'file:///demo/打开体验.html')
   const home = packet.get('.handbook-link')
   assert.equal(decodeURIComponent(home.href), 'file:///demo/高中数学复习手册.html')
-  assert.match(home.textContent, /240 组例题/)
+  assert.match(home.textContent, /550 组例题/)
   packet.click('#goal-form [type=submit]')
   const chapter = packet.get('.guide-panels a')
   assert.equal(
     decodeURIComponent(chapter.href),
-    'file:///demo/高中数学复习手册.html#topic=等差数列'
+    'file:///demo/高中数学复习手册.html#topic=' + (extended ? '条件概率' : '等差数列')
   )
 })
+
+// Check both the editable demonstration and, when present, the release-only
+// course data. See scripts/build_math_tutor_handbook.py --demo-output.
+test(
+  'offline lesson, original drill, and two-step checkpoints cover the whole curriculum',
+  { skip: !extended },
+  t => {
+    const { get, w } = lesson(t)
+    const packet = JSON.parse(get('#offline-course').textContent)
+    assert.equal(packet.topics.length, 141)
+    assert.equal(packet.methods, 550)
+    assert.equal(new Set(packet.topics.map(t => t.chapter)).size, 19)
+    assert.equal(w.eval('topicKeys.length'), 141)
+    assert.match(get('#math-license').content.textContent, /Khan Academy/)
+    assert.equal(
+      w.document.querySelectorAll('link[href],script[src],iframe,form[action]').length,
+      0
+    )
+    assert.equal(w.eval('questionCount'), questionCount)
+    const validation = w.eval(`
+    (()=>{
+      const failures=[],ids=new Set(),samples=new Set();
+      for(const [key,t] of Object.entries(topics)){
+        if(!t.questions.length||!guides[key]?.length||!t.controls?.length)failures.push(t.title);
+        if(matchTopic(t.title)!==key)failures.push('name '+t.title);
+        if(t.plot){
+          const [svg,metrics]=t.plot(...t.controls.map(v=>v[4]));
+          if(!svg||!metrics.length||/undefined|NaN|Infinity/.test(svg+metrics))failures.push(t.title+' 图');
+        }
+        for(const [i,q] of t.questions.entries()){
+          state.key=key; index=i;
+          const id=qid(),method=methods[id];
+          if(!q.ref)continue;
+          if(!method||ids.has(q.ref)||!q.sample||q.sample.includes('答案：'))failures.push(id);
+          ids.add(q.ref);
+          if(samples.has(q.sample))failures.push('same step '+id);
+          samples.add(q.sample);
+          const answer=extract(q,q.worked);
+          if(!answer||!explain(q,q.worked,answer).correct)failures.push('answer '+id);
+          if(explain(q,q.sample,null).evidence!==q.sample)failures.push('sample '+id);
+          if(!explain(q,q.sample+'\\n'+q.worked,answer).conflict)failures.push('conflict '+id);
+          if(!explain(q,'不是'+q.sample+'\\n'+q.worked,answer).correct)failures.push('negation '+id);
+          if(explain(q,'答案：'+(q.options?(q.key==='A'?'B':'A'):'-1234'),{value:'-1234'}).evidence)failures.push('inference '+id);
+          if(!fieldValue(String(method.field[1]),method.field[1]))failures.push('repair '+id);
+          const prompts=new Set([q.text,method.field[0]]);
+          for(let round=0;round<method.slots;round++){
+            const slot=method.next(round);
+            if(prompts.has(slot.text)||slot.fields.length!==2||!slot.steps.length)failures.push('variant '+id);
+            prompts.add(slot.text);
+            for(const [label,number] of slot.fields){
+              if(!label||!fieldValue(String(number),number)||fieldValue('7777781',number)!==false||fieldValue('1/0',number)!==null)failures.push('fields '+id);
+            }
+          }
+        }
+      }
+      return {failures,count:ids.size};
+    })()
+  `)
+    assert.deepEqual([...validation.failures], [])
+    assert.equal(validation.count, questionCount - 13)
+  }
+)
+
+test(
+  'a probability error line alone triggers two independent attempts before returning to the original',
+  { skip: !extended },
+  t => {
+    const { get, click, input, submit, check, snapshot, document } = lesson(t)
+    click('[data-action=spotlight][data-key="p59"]')
+    assert.equal(get('#answer').value, '条件概率=3/36')
+    submit()
+    assert.match(get('.evidence').textContent, /3\/36/)
+    assert.equal(document.querySelector('.practice-steps'), null)
+    check(5)
+    assert.match(get('.check-question').textContent, /红蓝/)
+    assert.equal(get('#check-0').value, '')
+    check(5, '1/2')
+    assert.match(get('#method-heading').textContent, /结果正确，但关键步骤/)
+    assert.match(get('.reteach').textContent, /应填 4/)
+    click('[data-action=retest]')
+    check(5, '2/5')
+    assert.match(get('#method-heading').textContent, /都正确/)
+    click('.recommend [data-action=practice]')
+    submit('0.6')
+    assert.match(get('.scoreline').textContent, /60%/)
+    assert.equal(snapshot().attempts.length, 2)
+    click('.tab[data-action=notes]')
+    click('[data-action=download]')
+    const md = get('#modal textarea').value
+    assert.match(md, /条件概率先数/)
+    assert.match(md, /第 2 次独立换题/)
+    assert.match(md, /2\/5/)
+    click('[data-action=close]')
+    input('.map [data-lookup]', '极化恒等式')
+    const row = get('.map [data-key="p243"]')
+    assert.equal(row.hidden, false)
+    assert.equal(row.closest('details').open, true)
+    assert.equal(get('.map [data-key="p59"]').hidden, true)
+    row.click()
+    assert.match(get('.topic-head h1').textContent, /向量数量积/)
+    assert.ok(get('.guide-panels .katex'))
+    click('[data-action=paper]')
+    input('#modal [data-lookup]', '锥体里的沙子')
+    assert.equal(document.querySelectorAll('.paper-line:not([hidden])').length, 1)
+    click('#modal .paper-line:not([hidden])')
+    assert.match(get('.problem').textContent, /细沙/)
+  }
+)
+
+test(
+  'the handbook can open the relevant drill and failed transfers do not generate false credit',
+  { skip: !extended },
+  t => {
+    const { get, click, submit, check, snapshot, document } = lesson(
+      t,
+      'https://offline.example.invalid/打开体验.html#practice=向量数量积&drill=-243'
+    )
+    assert.match(get('.problem').textContent, /求数量积/)
+    click('[data-action=sample-wrong]')
+    submit()
+    check(-15)
+    check(-8, 0)
+    assert.match(get('#method-heading').textContent, /关键步骤已掌握/)
+    click('[data-action=retest]')
+    check(0, 12)
+    assert.match(get('.diagnosis').textContent, /回原题重做/)
+    assert.equal(document.querySelector('[data-action=retest]'), null)
+    assert.equal(get('.score strong').textContent, '33%')
+    click('.nudge [data-action=practice]')
+    submit('14')
+    assert.match(get('#method-heading').textContent, /先独立检查/)
+    assert.equal(document.querySelector('.evidence'), null)
+    check(-15)
+    assert.match(get('#method-heading').textContent, /复习不加分/)
+    check(-8, -29)
+    assert.equal(snapshot().ratings.p243.value, 33)
+    assert.equal(snapshot().attempts.at(-1).path.grade.counted, false)
+  }
+)

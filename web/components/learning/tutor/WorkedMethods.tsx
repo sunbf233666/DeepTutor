@@ -339,7 +339,7 @@ export function WorkedMethods({
               aria-pressed={selected === i}
               onClick={() => setSelected(i)}
             >
-              {guide.title.split(' · ')[0]}
+              {guide.title.replace(/^(选读|补充方法|拓展训练) · /, '').split(' · ')[0]}
             </button>
           ))}
         </div>

@@ -37,8 +37,12 @@ function open(t, url = pathToFileURL(join(root, '高中数学复习手册.html')
     runScripts: 'dangerously',
     virtualConsole: new VirtualConsole().on('jsdomError', error => errors.push(error.message)),
     beforeParse(w) {
-      w.HTMLDialogElement.prototype.showModal = function () { this.open = true }
-      w.HTMLDialogElement.prototype.close = function () { this.open = false }
+      w.HTMLDialogElement.prototype.showModal = function () {
+        this.open = true
+      }
+      w.HTMLDialogElement.prototype.close = function () {
+        this.open = false
+      }
       if (prior) w.localStorage.setItem('deeptutor-math-handbook-v1', prior)
     },
   })
@@ -234,13 +238,12 @@ test('opens the exact chapter linked by the offline quiz and falls back on unkno
   assert.match(fallback.get('h1').textContent, /波峰/)
 })
 
-
 test('each knowledge point reaches a working experiment and all diagrams accept boundary values', t => {
   const { w, get, click, input } = open(t)
   assert.match(get('h1').textContent, /波峰/)
   assert.ok(get('#lab').open)
-  assert.equal(w.eval("course.flatMap(c=>c.topics).filter(t=>!byName.has(t.name)).length"), 0)
-  assert.equal(w.eval("byName.size"), 141)
+  assert.equal(w.eval('course.flatMap(c=>c.topics).filter(t=>!byName.has(t.name)).length'), 0)
+  assert.equal(w.eval('byName.size'), 141)
   const links = [...w.document.querySelectorAll('#lab-index button')]
   assert.equal(links.length, 40)
   const labels = new Set()
@@ -254,10 +257,10 @@ test('each knowledge point reaches a working experiment and all diagrams accept 
     labels.add(summary)
     const controls = Array.from(w.document.querySelectorAll('#lab label input'))
     assert.ok(controls.length >= 1 && controls.length <= 2, summary)
-    for (const [i,control] of controls.entries()) {
+    for (const [i, control] of controls.entries()) {
       const plots = new Set()
-      for (const value of [control.min,control.max]) {
-        input('#lab label:nth-child(' + (i+1) + ') input', value)
+      for (const value of [control.min, control.max]) {
+        input('#lab label:nth-child(' + (i + 1) + ') input', value)
         const plot = get('#plot')
         const caption = get('#lab [aria-live]').textContent
         assert.ok(plot.children.length && caption.length, summary)
@@ -282,18 +285,18 @@ test('zero, strict boundaries, derivatives, grouping and conditional probability
     assert.ok(!get('#lab').hidden)
   }
   const readout = () => get('#lab-output').textContent
-  const change = (val, i=1) => input('#lab label:nth-child(' + i + ') input',val)
+  const change = (val, i = 1) => input('#lab label:nth-child(' + i + ') input', val)
   experiment('一元二次不等式')
   change(0)
   assert.match(readout(), /1 个不同零点.*无解/)
-  change(-1,2)
+  change(-1, 2)
   assert.match(readout(), /x ≠ 0/)
   experiment('直线斜率')
   change(0)
   assert.match(readout(), /斜率不存在/)
   experiment('切线方程')
   assert.match(readout(), /同号，无极值/)
-  change(2,2)
+  change(2, 2)
   assert.match(readout(), /负变正，有极小值/)
   experiment('方差与标准差')
   assert.match(readout(), /平均数 4中位数 4方差 2极差 4/)
@@ -319,8 +322,25 @@ test('zero, strict boundaries, derivatives, grouping and conditional probability
   assert.match(readout(), /内切/)
   change(6)
   assert.match(readout(), /外切/)
-  change(4,2)
+  change(4, 2)
   change(0)
   assert.match(readout(), /重合/)
   assert.equal(w.document.querySelector('.fallback'), null)
+})
+
+test('practice links follow the selected method or fall back to the named topic', t => {
+  const { get, input, click } = open(t, 'file:///demo/高中数学复习手册.html#topic=条件概率')
+  assert.ok(!get('#practice').hidden)
+  assert.equal(
+    decodeURIComponent(get('#practice').href),
+    'file:///demo/打开体验.html#practice=条件概率&drill=-59'
+  )
+  input('#search', '三视图')
+  click('.result')
+  const labels = [...get('.method-nav').querySelectorAll('button')].map(b => b.textContent)
+  assert.equal(new Set(labels).size, labels.length)
+  assert.ok(!labels.includes('选读'))
+  assert.match(decodeURIComponent(get('#practice').href), /#practice=三视图/)
+  const alone = open(t, 'file:///demo/book.html')
+  assert.ok(alone.get('#practice').hidden)
 })
