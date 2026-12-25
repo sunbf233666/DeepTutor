@@ -41,7 +41,7 @@ export type CheckStage = 'repair' | 'transfer' | 'reteach' | 'review' | 'passed'
 export type CheckSummary = {
   method: string
   stage: CheckStage
-  origin: 'reviewed' | 'model' | 'topic'
+  origin: 'reviewed' | 'model' | 'topic' | 'template'
   repair_errors: number
   transfer_errors: number
 }

@@ -31,7 +31,7 @@ LIMIT = 256_000_000
 FILE_LIMIT = 2_000_000
 GENERATOR = "scripts/prepare_math_tutor_demo.py"
 # Only run this reviewed version of the deterministic, sample-only generator.
-GENERATOR_SHA256 = "aeacb07b9642ab8a7340da0427c8459cfd7781ceb516aa03497f2035b8877d7a"
+GENERATOR_SHA256 = "c65b3b360fc07abb341ae196af3eb5b2e505a41c087ba79b61bfaccc696adfcf"
 SAMPLES = "教材资源/家教演示样卷/"
 REPORT_NAME = "小浣熊创作记录/公交时刻表里的等差数列.png"
 REPORT_SHA256 = "186b25de8cc8bc5598a7b5e19eb338c03dc2ff9807bc867352aa57e674c02c5a"
@@ -289,6 +289,7 @@ def _samples(generator: bytes, folder: Path) -> dict[str, bytes]:
         "g = runpy.run_path('generator.py')\n"
         "Path('paper.pdf').write_bytes(g['make_paper']())\n"
         "Path('solution.jpg').write_bytes(g['make_solution']())\n"
+        "Path('mistake.jpg').write_bytes(g['make_solution'](mistaken=True))\n"
     )
     result = subprocess.run(
         [sys.executable, "-I", "-B", "-c", driver], cwd=folder, capture_output=True
@@ -297,11 +298,17 @@ def _samples(generator: bytes, folder: Path) -> dict[str, bytes]:
         raise PackageError("无法生成示例材料。请用安装了 Pillow 和 ReportLab 的项目 Python 环境。")
     paper = (folder / "paper.pdf").read_bytes()
     photo = (folder / "solution.jpg").read_bytes()
-    if not paper.startswith(b"%PDF-") or not photo.startswith(b"\xff\xd8\xff"):
+    mistake = (folder / "mistake.jpg").read_bytes()
+    if (
+        not paper.startswith(b"%PDF-")
+        or photo == mistake
+        or not all(image.startswith(b"\xff\xd8\xff") for image in (photo, mistake))
+    ):
         raise PackageError("样卷或示例解答格式异常。")
     return {
         SAMPLES + "2026（高二数学随堂小测）.pdf": paper,
         SAMPLES + "第一题示例解答.jpg": photo,
+        SAMPLES + "第一题待订正.jpg": mistake,
     }
 
 

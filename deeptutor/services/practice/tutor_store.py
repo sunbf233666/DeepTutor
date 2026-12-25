@@ -16,6 +16,7 @@ from . import (
     tutor_corrections,
     tutor_dialogue,
     tutor_guides,
+    tutor_repairs,
     tutor_runtime,
     tutor_step_evidence,
 )
@@ -257,6 +258,10 @@ def _finish_attempt(
         prior = record.replay(db, request_id, topic, qid)
         if prior:
             return prior
+        # A paper or its personal answer may have changed during a model call.
+        current = next((q for q in questions if q["id"] == qid), None)
+        if current is None or tutor_repairs.signature(current) != tutor_repairs.signature(question):
+            raise record.StaleEdit("题目或参考答案已变化，请刷新后重新作答。")
         changes = record.record_evidence(db, grade, question["tags"])
         tried = record.tried(db)
         tried[qid] = tried.get(qid, 0) + 1
@@ -324,7 +329,12 @@ async def submit(
             raise ValueError("原卷题图缺失，请检查题库后重试。")
         # A selected question image is the authoritative source. PDF text can
         # include neighboring answers or misread formulae. Never send a paper.
-        question = {**question, "text": "", "image": await asyncio.to_thread(as_jpeg, original)}
+        question = {
+            **question,
+            "text": "",
+            "title": "试题原图",
+            "image": await asyncio.to_thread(as_jpeg, original),
+        }
     with tutor_runtime.use_model(selected):
         result = await tutor_coach.assess_solution(
             question=question, solution=solution, image=image, use_ai=use_ai
@@ -332,5 +342,5 @@ async def submit(
     if not image and not use_ai:
         result = tutor_step_evidence.refine(question, solution, result)
     return await asyncio.to_thread(
-        _finish_attempt, topic, request_id, question, solution, bool(image), result
+        _finish_attempt, topic, request_id, context["question"], solution, bool(image), result
     )

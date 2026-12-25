@@ -87,14 +87,14 @@
     <div>
       <div class="over">3 分钟 · 一道错题的去向</div>
       <h1>第 6 项，为什么只加 5 次？</h1>
-      <p>从学生写错的一步开始，演示家教如何安排下一题，并把学生自己的发现留在 Obsidian。</p>
+      <p>在完整版里先改一步，再换一道题。让学生重新用一次方法，决定是否需要补讲，最后回到原题。</p>
     </div>
     <div class="demo">
       <div class="dots" aria-label="从 5 出发，每次加 3，经过 5 个间隔到达 20"><span><b>5</b></span><span><b>8</b></span><span><b>11</b></span><span><b>14</b></span><span><b>17</b></span><span><b>20</b></span></div>
       <strong>6 个数，5 个间隔</strong>
     </div>
   </div>
-  <aside><b>上场前</b>　先双击「停止数学家教.cmd」，再双击「比赛彩排.cmd」。保留启动窗口，使用自动打开、带「彩排模式」的网页。每次彩排都会创建独立学习库，右上角的固定链接仅用于日常学习。</aside>
+  <aside><b>上场前</b>　安装好项目依赖，双击 DeepTutor 下的 start_math_tutor.cmd 启动日常学习，或用命令 start_math_tutor.cmd --demo 单独彩排。保留启动窗口，使用自动打开、带「彩排模式」的网页。每次彩排都会创建独立学习库，右上角的固定链接仅用于日常学习。</aside>
   <aside><b>配置大模型 API</b>　实时答疑和诊断需要你自行配置。点击网页「配置大模型 API」，用「快速配置」或「自定义连接」添加自己的服务、密钥和模型，保存后回到家教「刷新列表 → 选择模型 → 应用选择」。照片需支持图片的模型。没有密钥也可以直接练习，每次彩排都要重新选择。</aside>
   <div class="cards">
     <section>
@@ -109,8 +109,8 @@
       <time>0:35</time>
       <div>
         <h2>故意多加一次，让家教找出错因</h2>
-        <p>在「练一练 → 原创练习」打开「第六项有几个间隔」。选 <strong>C（23）</strong>，把下面的内容贴进「解题步骤」。已配模型时选择「AI 诊断」并发送，未配置时用本地核对，查看批改、掌握度变化和下一题。订正时选 <strong>B（20）</strong>。</p>
-        <div class="quote"><samp>首项 a1=5，公差 d=3。从第 1 项到第 6 项有 6 个间隔，所以 a6=5+6×3=23。</samp><button type="button" data-copy>复制错解</button></div>
+        <p>在「练一练 → 原创练习」打开「第六项有几个间隔」。选 <strong>C（23）</strong>，把下面的内容贴进「解题步骤」。用「本地核对」提交。先只改间隔数，填 <strong>5</strong>。公交新题故意填 <strong>9、42</strong>，展示结果正确仍须补讲。换题后填 <strong>7、22</strong>，再回原题选 <strong>B（20）</strong>。首次练习时掌握度从 33% 到 50%，再到 60%。</p>
+        <div class="quote"><samp>a₆＝5＋6×3＝23</samp><button type="button" data-copy>复制错解</button></div>
       </div>
     </section>
     <section>
@@ -118,7 +118,7 @@
       <div>
         <h2>追问一步，把发现带到 Obsidian</h2>
         <p>去「问家教」追问，随后发送自己的结论。在「Obsidian」复制路径，首次在仓库管理器选「打开本地仓库」。查看「知识点 → 等差数列」页末的「我的补充」。修改后在网页点「读取我的补充」。</p>
-        <div class="quote"><samp>我刚才哪一步错了？为什么要减一？</samp><button type="button" data-copy>复制追问</button></div>
+        <div class="quote"><samp>为什么从首项到第 n 项只加 n−1 次公差？</samp><button type="button" data-copy>复制追问</button></div>
         <div class="quote"><samp>我发现等差数列从第 1 项到第 n 项只需要加 n−1 次公差。</samp><button type="button" data-copy>复制结论</button></div>
       </div>
     </section>
@@ -126,14 +126,14 @@
       <time>2:10</time>
       <div>
         <h2>从精选题库切换到自己的试卷</h2>
-        <p>展示「精选题库」，再到「我的试卷 → 添加试卷」。在「教材资源 → 家教演示样卷」选择 PDF。核对 4 道题的主考点和关联知识点，填答案后确认入库。点第 1 题「练这道题」，开启 AI 诊断并上传示例图。</p>
-        <div class="links"><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/2026（高二数学随堂小测）.pdf">查看样卷 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题示例解答.jpg">查看解答图 ↗</a><strong>样卷答案依次为 C、B、48，第 4 题留空</strong></div>
+        <p>展示「精选题库」，再到「我的试卷 → 添加试卷」。在「教材资源 → 家教演示样卷」选择 PDF。核对 4 道题的主考点和关联知识点，填答案后确认入库。点第 1 题「练这道题」，选 D，写 a₆＝4＋6×2＝16，用本地核对。末项改成 14 后，换题填 24 和 90。也可用自己的视觉模型开启 AI 诊断并上传待订正图，按实际反馈继续。</p>
+        <div class="links"><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/2026（高二数学随堂小测）.pdf">查看样卷 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题待订正.jpg">待订正图 ↗</a><a target="_blank" rel="noopener" href="教材资源/家教演示样卷/第一题示例解答.jpg">正确解答图 ↗</a><strong>样卷答案依次为 C、B、48，第 4 题留空</strong></div>
       </div>
     </section>
   </div>
   <footer>
-    <p><b>断网备用</b>　保留本地核对，选 C 提交后看参考解析，再点「练推荐题」。可照常归档结论和导入试卷。跳过图片诊断。</p>
-    <p><b>数据与费用</b>　启用 AI 会把本次答疑或批改所需内容交给你选择的模型服务商，可能计费。请用演示素材，核对模型结论。结束后双击「停止数学家教.cmd」，再用「启动数学家教.cmd」回到日常学习。</p>
+    <p><b>再看一个难点</b>　搜索「错位相减」，拖动 n 和公比，观察乘公比后的末列。搜索「渐近线求离心率」，对比横轴和纵轴开口的斜率。离线单页题面不同，按同目录「请先阅读.md」体验。</p>
+    <p><b>数据与费用</b>　启用 AI 会把本次答疑或批改所需内容交给你选择的模型服务商，可能计费。请用演示素材，核对模型结论。结束后在 DeepTutor 目录用 start_math_tutor.cmd --stop 停止彩排。</p>
   </footer>
   <div id="status" role="status" aria-live="polite"></div>
 </main>

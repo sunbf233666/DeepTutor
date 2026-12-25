@@ -13,7 +13,7 @@ import json
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 _SINGLE = {"单选题", "单项选择题", "single_choice"}
 _MULTI = {"多选题", "多项选择题", "multi_choice", "multiple_select"}
@@ -184,11 +184,13 @@ source 分别为 text 或 image。不同知识点需不同证据，仅有最终�
 部分正确或错误必须指出未得满分的证据。若不能确定哪一步失分且没有可核对的结果，返回 ungraded。
 score 范围 0 到 1，表示该步骤的得分比例。缺少证据的知识点省略，ungraded 的 evidence 为空。
 只在学生有明确的错误推导时，额外返回 repair 对象，对准首个未得满分的算式。无可靠数值检验办法时填 null。
-不在 feedback、题面或 hint 中给出正确答案。每个问题只问一个数值，answer 使用整数、有限小数或 a/b。计算后复核。
+不在 feedback、题面或 hint 中给出正确答案。原题只问一个中间量。所有数值使用整数、有限小数或 a/b。计算后复核。
 repair 的 topic 与 quote 必须原样来自同一条失分 evidence。step 对原题只追问该步，variants 恰好两题，
 两题用相同方法，改变条件和题面，不可简单复述原题。reteach 用第三个小例子分步解释，不写待答题答案。
+新题若有独立的数值中间量，同时提供 work_label 和 work_answer，要求学生填写这一步及最终结果。若无则同时省略。
+work_label 只写所求中间量的名称及单位，不写答案。answer 为题目所问的最终数值，why 包括这两处的计算过程。
 repair 结构 {"topic":"知识点","quote":"错误算式","method":"具体方法","step":{"prompt":"该步问题","answer":"数值","why":"验算过程"},
-"hint":"不含答案的提示","reteach":"另一例的逐步说明","variants":[{"prompt":"第一题","answer":"数值","why":"过程"},{"prompt":"第二题","answer":"数值","why":"过程"}]}。
+"hint":"不含答案的提示","reteach":"另一例的逐步说明","variants":[{"prompt":"第一题","work_label":"中间量","work_answer":"数值","answer":"数值","why":"过程"},{"prompt":"第二题","answer":"数值","why":"过程"}]}。
 主对象格式 {"verdict":"partial","final_answer":null,"feedback":"简评","steps":["步骤点评"],"next_hint":"具体提示",
 "evidence":[{"topic":"题目已有标签","score":0.5,"source":"text","quote":"学生原句"}],"repair":null}"""
 
@@ -216,6 +218,11 @@ class _Review(BaseModel):
     # This proposal is validated separately. A poor practice suggestion must
     # never alter an otherwise supported assessment or become a score.
     repair: dict | None = None
+
+    @field_validator("repair", mode="before")
+    @classmethod
+    def _optional_repair(cls, value):
+        return value if isinstance(value, dict) else None
 
 
 def _copied_from_last_line(solution: str, answer: str) -> bool:

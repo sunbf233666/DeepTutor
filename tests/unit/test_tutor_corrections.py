@@ -94,7 +94,9 @@ def test_full_coverage_and_each_key_has_a_complete_path(tmp_path, monkeypatch):
             done = _advance(db, q, sample, repair.variants[0].answer, work)
             assert done["stage"] == "passed" and done["change"]["name"] == q["tags"][0]
             assert record.progress(db)[q["tags"][0]]["attempts"] == 1
-            assert json.loads(db.execute("SELECT review FROM attempts").fetchone()[0])["steps"] == []
+            assert (
+                json.loads(db.execute("SELECT review FROM attempts").fetchone()[0])["steps"] == []
+            )
         finally:
             db.close()
 
@@ -225,6 +227,18 @@ def test_verified_error_quote_gates_model_repairs_and_never_adds_a_second_score(
             {"topic": "无关"},
             {"step": {**proposal["step"], "answer": "2+4"}},
             {"variants": [proposal["step"]] * 2},
+            {
+                "variants": [
+                    {**proposal["variants"][0], "work_label": "间隔"},
+                    proposal["variants"][1],
+                ]
+            },
+            {
+                "variants": [
+                    {**proposal["variants"][0], "work_label": "间隔", "work_answer": "3+4"},
+                    proposal["variants"][1],
+                ]
+            },
             {"method": "https://example.invalid"},
         ):
             assert not repairs.plan_for(q, {**grade, "proposal": {**proposal, **patch}})
@@ -255,3 +269,80 @@ def test_personal_answer_is_explicitly_result_only_and_topic_check_is_unscored()
         assert not record.progress(db)
     finally:
         db.close()
+
+
+def test_upload_match_only_when_statement_options_topic_and_answer_agree():
+    from deeptutor.services.practice.tutor_uploaded_repairs import match
+
+    stem = "7. 已知椭圆的长半轴长为 10，短半轴长为 8，则该椭圆的离心率为（  ）。\n"
+    opts = "A. 4/5   B. 0.6   C. 0.4   D. 5/4"
+    q = {
+        "id": 112,
+        "number": 7,
+        "source": "paper",
+        "personal_key": True,
+        "text": stem + opts,
+        "answer": "B",
+        "kind": "单选题",
+        "tags": ["离心率"],
+        "title": "我的题",
+    }
+    valid = match(q)
+    assert valid and valid.repair.step.answer == "6"
+    assert all(v.answer != "3/5" for v in valid.repair.variants)
+    for change in [
+        {"source": "curated"},
+        {"personal_key": False},
+        {"answer": "C"},
+        {"kind": "多选题"},
+        {"tags": ["椭圆标准方程"]},
+        {"number": 6},
+        {"text": ""},
+        {"text": stem + opts + "请看下一题"},
+        {"text": stem + opts.replace("0.4", "3/5")},
+        {"text": stem + opts.replace("0.4", "1/0")},
+        {"text": stem.replace("10", "1 0") + opts},
+        {"text": stem.replace("10", "1⁰") + opts},
+        {"text": stem.replace("10", "7") + opts},
+        {"text": stem.replace("10", "11") + opts},
+        {"text": stem.replace("椭圆", "双曲线") + opts},
+        {"text": stem.replace("长半轴", "长轴") + opts},
+        {"text": stem.replace("10", "10000000") + opts},
+    ]:
+        assert match({**q, **change}) is None, change
+    db = _db()
+    try:
+        check = _begin(db, q, _wrong(q))["correction"]
+        with pytest.raises(record.StaleEdit):
+            _advance(db, {**q, "text": stem + opts.replace("0.4", "0.2")}, check, "6")
+    finally:
+        db.close()
+    grade = coach._verified(q, "A")
+    for line in ("c²=100+64=164", "c^2=10^2+8^2"):
+        assert (
+            tutor_step_evidence.refine(q, line + "\n答案：A", grade)["missed_step"]["quote"] == line
+        )
+    assert (
+        tutor_step_evidence.refine(q, "c²=100+64\n答案：B", coach._verified(q, "B"))["verdict"]
+        == "ungraded"
+    )
+    assert (
+        tutor_step_evidence.refine(q, "c²=100+64", coach._pending("请补充", ""))["verdict"]
+        == "ungraded"
+    )
+
+
+def test_malformed_optional_suggestion_does_not_discard_supported_feedback():
+    review = coach._Review.model_validate(
+        {
+            "verdict": "partial",
+            "feedback": "注意间隔数。",
+            "steps": ["指出具体间隔。"],
+            "evidence": [
+                {"source": "text", "topic": "等差数列", "quote": "a6=5+6×3", "score": 0.3}
+            ],
+            "next_hint": "试着数一数。",
+            "repair": "暂时不能出新题",
+        }
+    )
+    assert review.repair is None and review.verdict == "partial"

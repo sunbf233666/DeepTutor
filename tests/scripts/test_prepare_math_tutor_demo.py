@@ -29,6 +29,11 @@ def test_panel_accepts_the_generated_paper_and_picture(tmp_path):
         assert photo.format == "JPEG" and photo.size == (1100, 495)
         assert not photo.getexif()
         photo.load()
+    assert (packet / demo.MISTAKE).read_bytes() != (packet / demo.SOLUTION).read_bytes()
+    with Image.open(packet / demo.MISTAKE) as photo:
+        assert photo.format == "JPEG" and photo.size == (1100, 495)
+        assert not photo.getexif()
+        photo.load()
     for title, args in [
         ("启动数学家教", ""),
         ("比赛彩排", "--demo"),
@@ -44,7 +49,7 @@ def test_panel_accepts_the_generated_paper_and_picture(tmp_path):
     assert "配置大模型 API" in content and "应用选择" in content
     assert content.count('type="button" data-copy') == 4
     assert "http://127.0.0.1:3785/learning/tutor?dt_workspace=" in content
-    for resource in (demo.PAPER, demo.SOLUTION):
+    for resource in (demo.PAPER, demo.SOLUTION, demo.MISTAKE):
         assert f'href="教材资源/家教演示样卷/{resource}"' in content
     assert "<script src" not in content and "https://" not in content
     card.write_bytes(b"local guide")

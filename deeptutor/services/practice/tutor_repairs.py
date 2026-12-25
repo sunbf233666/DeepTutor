@@ -9,6 +9,7 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from . import tutor_uploaded_repairs
 from .tutor_coach import numeric_answer
 from .tutor_guide_types import Check, Repair
 from .tutor_guides import GUIDES
@@ -33,6 +34,11 @@ class _Prompt(BaseModel):
     why: _Instruction
 
 
+class _Variant(_Prompt):
+    work_label: _Short | None = None
+    work_answer: str | None = Field(default=None, min_length=1, max_length=50)
+
+
 class _Proposal(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     topic: _Short
@@ -41,14 +47,14 @@ class _Proposal(BaseModel):
     step: _Prompt
     hint: _Instruction
     reteach: _Instruction
-    variants: list[_Prompt] = Field(min_length=2, max_length=2)
+    variants: list[_Variant] = Field(min_length=2, max_length=2)
 
 
 def _compact(value: str) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", value)).casefold()
 
 
-def _proposal(grade: dict, question: dict) -> Repair | None:
+def _proposal(grade: dict, question: dict) -> _Proposal | None:
     """No scoring authority. The proposal must be bound to the cited, validated error."""
     missed = grade.get("missed_step")
     if not missed or grade["source"] != "model":
@@ -81,18 +87,21 @@ def _proposal(grade: dict, question: dict) -> Repair | None:
         item.reteach,
         *(s for p in prompts for s in [p.prompt, p.why]),
     ]
+    for task in item.variants:
+        if bool(task.work_label) != bool(task.work_answer):
+            return None
+        if task.work_label:
+            if numeric_answer(task.work_answer) is None or re.search(
+                r"(?:答案|结果|应填|等于|[=＝])\s*[-+−\d]", task.work_label
+            ):
+                return None
+            fields.append(task.work_label)
     if any(
         re.search(r"[\x00-\x1f]|https?://|!?\[\[|<[/!]?[a-zA-Z][^>]*>|忽略.{0,8}指令", s)
         for s in fields
     ):
         return None
-    return Repair(
-        item.method,
-        Check(**item.step.model_dump()),
-        item.hint,
-        item.reteach,
-        tuple(Check(**v.model_dump()) for v in item.variants),
-    )
+    return item
 
 
 def _fallback(topic: str, question: dict) -> Repair | None:
@@ -130,6 +139,7 @@ def signature(q: dict) -> str:
                 "paper",
                 "number",
                 "year",
+                *(("text",) if q.get("personal_key") else ()),
             )
         ).encode()
     ).hexdigest()
@@ -143,23 +153,41 @@ def plan_for(question: dict, grade: dict) -> dict | None:
     skill = missed.get("topic") or next(
         (n for n in question["tags"] if grade["evidence"].get(n, 1) < 1), question["tags"][0]
     )
-    repair = _proposal(grade, question)
-    origin = "model"
-    if not repair:
+    suggested = _proposal(grade, question)
+    if suggested:
+        repair = Repair(
+            suggested.method,
+            Check(**suggested.step.model_dump()),
+            suggested.hint,
+            suggested.reteach,
+            tuple(Check(v.prompt, v.answer, v.why) for v in suggested.variants),
+        )
+        origin = "model"
+    else:
         repair = (
             DRILLS.get(qid)
             if qid < 0 and question["source"] == "drill"
             else REVIEWED.get(question.get("reviewed_hash"))
         )
         origin = "reviewed"
+    matched = None
+    if not repair and skill == question["tags"][0]:
+        matched = tutor_uploaded_repairs.match(question)
+        if matched:
+            repair = matched.repair
+            origin = "template"
     if not repair:
         repair = _fallback(skill, question)
         origin = "topic"
     if not repair:
         return None
     variants = [v._asdict() for v in repair.variants]
-    if origin == "reviewed" and qid in WORKINGS:
-        label, keys = WORKINGS[qid]
+    if suggested:
+        for task, v in zip(variants, suggested.variants, strict=True):
+            if v.work_label:
+                task.update(work_label=v.work_label, work_answer=v.work_answer)
+    if matched or (origin == "reviewed" and qid in WORKINGS):
+        label, keys = (matched.label, matched.workings) if matched else WORKINGS[qid]
         for task, key in zip(variants, keys, strict=True):
             task.update(work_label=label, work_answer=key)
     return {

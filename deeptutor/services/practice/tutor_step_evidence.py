@@ -1,6 +1,6 @@
 """Conservative recognition of a few common, explicit mistakes in typed work.
 
-Only stand-alone equalities on the corresponding authored drill are supported.
+Only stand-alone equalities on authored drills or matched personal papers are supported.
 Do not infer the student's reasoning from a selected option or an OCR guess.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from . import tutor_uploaded_repairs
 from .tutor_coach import _answer_parts
 
 # Each trigger is a complete line. A negation, question, chain of competing
@@ -51,18 +52,27 @@ _MISTAKES = {
 
 def refine(question: dict, solution: str, grade: dict) -> dict:
     qid = question["id"]
-    if question["source"] != "drill" or qid not in _MISTAKES or grade["source"] == "model":
+    if grade["source"] == "model":
+        return grade
+    if question["source"] == "drill" and qid in _MISTAKES:
+        pattern, feedback = _MISTAKES[qid]
+    elif grade["source"] == "verified" and (matched := tutor_uploaded_repairs.match(question)):
+        # Never score uploaded work from OCR. Refine a result already checked
+        # against the personal key, or abstain when the two conflict.
+        pattern, feedback = matched.wrong_line, matched.feedback
+    else:
         return grade
     work, _ = _answer_parts(solution)
     if len(work) != 1:
         return grade
     line = work[0].strip()
-    key = (
-        unicodedata.normalize("NFKC", line.replace("⁵", "^5").replace("⁶", "^6"))
-        .lower()
-        .replace("−", "-")
-    )
-    pattern, feedback = _MISTAKES[qid]
+    if any(ch in line for ch in "⁰¹²³⁴⁵⁶⁷⁸⁹"):
+        line_with_powers = re.sub(
+            r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + unicodedata.normalize("NFKC", m[0]), line
+        )
+    else:
+        line_with_powers = line
+    key = unicodedata.normalize("NFKC", line_with_powers).lower().replace("−", "-")
     if not re.fullmatch(pattern, "".join(key.split()).rstrip("。")):
         return grade
     topic = question["tags"][0]
@@ -72,9 +82,7 @@ def refine(question: dict, solution: str, grade: dict) -> dict:
             "verdict": "ungraded",
             "source": "ungraded",
             "evidence": {},
-            "feedback": "最终答案与已核实的答案一致，但过程存在冲突。"
-            + feedback
-            + " 本次暂不计分。",
+            "feedback": "最终答案与参考答案一致，但过程存在冲突。" + feedback + " 本次暂不计分。",
             "steps": [],
             "next_hint": "重新写出这个步骤和最终答案后，再提交一次。",
         }
@@ -84,7 +92,7 @@ def refine(question: dict, solution: str, grade: dict) -> dict:
         "verdict": "incorrect",
         "source": "verified",
         "feedback": feedback,
-        "steps": [question["explanation"]],
+        "steps": [question["explanation"]] if question.get("explanation") else grade["steps"],
         "evidence": score,
         "missed_step": {"topic": topic, "quote": line, "source": "text"},
     }

@@ -41,6 +41,10 @@ def begin(db, attempt: int, question: dict, grade: dict, review: dict) -> None:
     }
     if plan["origin"] == "topic":
         check["feedback"] = "个人卷只有结果可核对。后续是同知识点自测，不能确认具体错步或方法迁移。"
+    elif plan["origin"] == "template":
+        check["feedback"] = "题干与个人答案符合本地题型。请先对照题图核实条件，换题仅作自测。" + (
+            "没有明确错式，先试做一个关键步骤。" if not check["quote"] else ""
+        )
     elif not check["quote"]:
         check["feedback"] = (
             "先独立完成原题的一个关键步骤。它能帮助定位卡点，不能据此断定你刚才错在这里。"

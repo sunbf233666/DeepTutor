@@ -20,6 +20,7 @@ from reportlab.pdfgen import canvas
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = "2026（高二数学随堂小测）.pdf"
 SOLUTION = "第一题示例解答.jpg"
+MISTAKE = "第一题待订正.jpg"
 GUIDE = "比赛演示卡.html"
 GUIDE_TEMPLATE = ROOT / "scripts" / "resources" / "math_tutor_demo.zh-CN.html"
 
@@ -70,7 +71,7 @@ def make_paper() -> bytes:
     return buffer.getvalue()
 
 
-def make_solution() -> bytes:
+def make_solution(*, mistaken: bool = False) -> bytes:
     photo = Image.new("RGB", (1100, 495), "#fffdf8")
     draw = ImageDraw.Draw(photo)
     for y in range(65, 490, 82):
@@ -82,9 +83,18 @@ def make_solution() -> bytes:
             font = ImageFont.truetype("DejaVuSans.ttf", 45)
         except OSError:
             font = ImageFont.load_default()
-    for y, line in enumerate(
-        ("a1 = 4,   d = 2", "a6 = 4 + (6 - 1) x 2 = 14", "S6 = 6 x (4 + 14) / 2", "     = 54", "C")
-    ):
+    lines = (
+        ("a1 = 4,   d = 2", "a6 = 4 + 6 x 2 = 16", "S6 = 6 x (4 + 16) / 2", "     = 60", "D")
+        if mistaken
+        else (
+            "a1 = 4,   d = 2",
+            "a6 = 4 + (6 - 1) x 2 = 14",
+            "S6 = 6 x (4 + 14) / 2",
+            "     = 54",
+            "C",
+        )
+    )
+    for y, line in enumerate(lines):
         draw.text((60, 32 + y * 82), line, font=font, fill="#153a43")
     buffer = BytesIO()
     photo.save(buffer, format="JPEG", quality=94)
@@ -124,6 +134,7 @@ def prepare(root: Path, *, windows: bool) -> None:
     resources.mkdir(exist_ok=True, parents=True)
     _new(resources / PAPER, make_paper())
     _new(resources / SOLUTION, make_solution())
+    _new(resources / MISTAKE, make_solution(mistaken=True))
     _new(root.parent / GUIDE, GUIDE_TEMPLATE.read_bytes())
     if windows:
         for title, args in (

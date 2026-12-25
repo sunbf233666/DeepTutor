@@ -132,9 +132,11 @@ export function CorrectionPanel({
         <span>
           {topicOnly
             ? '个人答案 · 不计分'
-            : check.origin === 'model'
-              ? 'AI 出题 · 自测不计分'
-              : '已核实题目 · 本地判分'}
+            : check.origin === 'template'
+              ? '个人卷题型匹配 · 自测不计分'
+              : check.origin === 'model'
+                ? 'AI 出题 · 自测不计分'
+                : '已核实题目 · 本地判分'}
         </span>
       </div>
       <h4 tabIndex={-1} ref={heading}>

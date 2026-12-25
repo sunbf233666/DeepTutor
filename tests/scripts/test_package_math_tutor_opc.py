@@ -164,6 +164,9 @@ def test_reproduction_checks_every_entry_and_ignores_checkout_edits(repo, tmp_pa
         with Image.open(BytesIO(archive.read(opc.SAMPLES + "第一题示例解答.jpg"))) as sample:
             assert sample.format == "JPEG" and sample.size == (1100, 495)
             assert not sample.getexif()
+        assert archive.read(opc.SAMPLES + "第一题待订正.jpg") != archive.read(
+            opc.SAMPLES + "第一题示例解答.jpg"
+        )
         note = archive.read("来源与修改说明.md").decode()
         assert "HKUDS/DeepTutor" in note and "修改" in note and "新增" in note
         assert MODIFIED in note and ENTRY in note and UNCHANGED not in note

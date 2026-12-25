@@ -605,3 +605,147 @@ def test_worked_methods_check_api_exact_grade_scope_and_no_score(student):
     assert r"\sum_{k=1}^{n}k\,2^k" in text and "错位相减" in text
     store.create("我是高一")
     assert student.post("/course/method-check", json=request).status_code == 422
+
+
+def _import_quiz():
+    from deeptutor.services.practice.exam_pdf import split_paper
+    from deeptutor.services.practice.exam_topics import classify
+    from scripts import prepare_math_tutor_demo as demo
+
+    pdf = demo.make_paper()
+    tags = [classify(row.text) for row in split_paper(pdf)]
+    bank.exam_bank.save_paper(
+        bank.exam_bank.bank_path(), pdf, 2026, "随堂小测", tags, ["C", "B", "48", ""]
+    )
+    return {q["number"]: q for q in bank.questions() if q["source"] == "paper"}
+
+
+def test_imported_quiz_repair_and_transfer_are_local_and_unscored(student, monkeypatch):
+    create(student)
+    monkeypatch.setattr(store, "_sync", lambda: None)
+    items = _import_quiz()
+    assert len(items) == 4
+    for n, bad, step, first, second in [
+        (1, "a₆＝4＋6×2＝16\n答案：D", "14", ("24", "90"), ("11", "32")),
+        (2, "c²=25+9=34\n答案：C", "4", ("12", "12/13"), ("15", "15/17")),
+        (3, "a₅=3×2⁵=96\n答案：96", "4", ("3", "54"), ("5", "160")),
+    ]:
+        item = items[n]
+        topic = item["tags"][0]
+        raw = attempt(student, bad, question_id=item["id"], topic=topic)
+        assert raw.is_success, raw.text
+        result = raw.json()
+        check = result["correction"]
+        assert check["stage"] == "repair" and check["origin"] == "template"
+        assert check["quote"] and not result["steps"] and "个人答案" in check["feedback"]
+        progress = store.state(topic)["current"]["mastery"]
+        one = _check(student, check, step).json()["correction"]
+        assert one["work_label"] and one["stage"] == "transfer"
+        attempt1 = _check(student, one, first[1], "0").json()["correction"]
+        assert attempt1["stage"] == "reteach" and "结果对" in attempt1["feedback"]
+        two = _check(student, attempt1, action="next").json()["correction"]
+        assert two["prompt"] != one["prompt"]
+        done = _check(student, two, second[1], second[0]).json()["correction"]
+        assert done["stage"] == "passed" and done["change"] is None
+        assert store.state(topic)["current"]["mastery"] == progress
+        retry = attempt(student, item["answer"], topic=topic, question_id=item["id"]).json()
+        assert retry["verdict"] == "correct" and "correction" not in retry
+
+
+def test_concurrent_transfer_has_only_one_effect(student):
+    create(student)
+    check = attempt(student).json()["correction"]
+    one = _check(student, check, "5").json()["correction"]
+
+    def submit(_):
+        return store.check_correction(one["id"], one["revision"], "submit", "42", "6")
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(submit, range(3)))
+    assert results[0] == results[1] == results[2]
+    assert results[0]["correction"]["stage"] == "passed"
+    assert store.state()["current"]["attempts"] == 2
+
+
+def test_photo_evidence_drives_two_field_repair_without_resending_private_work(
+    student, monkeypatch
+):
+    from scripts import prepare_math_tutor_demo as demo
+
+    create(student)
+    question = _import_quiz()[1]
+    quote = "a6 = 4 + 6 x 2 = 16"
+    response = {
+        "verdict": "incorrect",
+        "final_answer": "D",
+        "feedback": "从首项开始误计了一次增加。",
+        "steps": ["参考步骤暂不展示。"],
+        "next_hint": "请核对间隔数。",
+        "evidence": [{"topic": TOPIC, "source": "image", "quote": quote, "score": 0.0}],
+        "repair": {
+            "topic": TOPIC,
+            "quote": quote,
+            "method": "先数间隔再求末项",
+            "step": {
+                "prompt": "从第1项到第6项共跨几个间隔？",
+                "answer": "5",
+                "why": "间隔数为6减1。",
+            },
+            "hint": "先画出第一项和第二项。",
+            "reteach": "例如三个点只有两个空隙。",
+            "variants": [
+                {
+                    "prompt": "第一排10个座位，以后每排多3个。第8排有几个座位？",
+                    "work_label": "增加次数",
+                    "work_answer": "7",
+                    "answer": "31",
+                    "why": "相隔7排，10加21等于31。",
+                },
+                {
+                    "prompt": "一段等差数列从第4项的12开始，每项增加2，第9项是多少？",
+                    "work_label": "相隔几项",
+                    "work_answer": "5",
+                    "answer": "22",
+                    "why": "相隔5项，12加10等于22。",
+                },
+            ],
+        },
+    }
+    model = AsyncMock(return_value=json.dumps(response, ensure_ascii=False))
+    monkeypatch.setattr(tutor_runtime, "complete", model)
+    result = student.post(
+        "/course/attempt",
+        data={
+            "question_id": question["id"],
+            "topic": TOPIC,
+            "request_id": uid(),
+            "use_ai": "true",
+            "model_revision": choose(student),
+        },
+        files={"image": ("work.jpg", demo.make_solution(mistaken=True), "image/jpeg")},
+    )
+    assert result.is_success, result.text
+    data = result.json()
+    assert data["source"] == "model" and not data["steps"]
+    first = data["correction"]
+    assert (
+        first["origin"] == "model" and first["quote_source"] == "image" and first["quote"] == quote
+    )
+    assert "增加次数" not in str(data) and "work_answer" not in str(data)
+    packet = json.loads(model.await_args.kwargs["prompt"])
+    assert packet["图片顺序"] == ["试题原图", "学生解答图"]
+    assert "answer" not in packet["question"] and not packet["question"]["text"]
+    assert question["title"] not in model.await_args.kwargs["prompt"]
+    new = _check(student, first, "5").json()["correction"]
+    assert new["work_label"] == "增加次数"
+    assert _check(student, new, "31").status_code == 422
+    show = _check(student, new, "31", "8").json()["correction"]
+    assert show["stage"] == "reteach" and show["history"][-1]["method_ok"] is False
+    again = _check(student, show, action="next").json()["correction"]
+    done = _check(student, again, "22", "5").json()["correction"]
+    assert done["stage"] == "passed" and not done["change"]
+    assert model.await_count == 1
+    state = store.state()
+    assert state["current"]["attempts"] == 1
+    assert "data:image/" not in json.dumps(state)
+    assert not list(registration.vault_root().parent.rglob("*.jpg"))
