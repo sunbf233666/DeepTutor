@@ -40,6 +40,7 @@ HANDBOOK_TEMPLATE = "scripts/resources/math_tutor_handbook.zh-CN.html"
 HANDBOOK_FILES = {
     HANDBOOK_GENERATOR,
     HANDBOOK_TEMPLATE,
+    "examples/math-tutor-opc/index.html",
     *(
         "deeptutor/services/practice/" + module + ".py"
         for module in """exam_schema tutor_coach tutor_guide_types tutor_guides
@@ -47,7 +48,7 @@ HANDBOOK_FILES = {
         tutor_method_drills tutor_drills tutor_lessons""".split()
     ),
 }
-HANDBOOK_SHA256 = "84420fa1a19d3ee76afdda3a425ded3196f93ed47b360b6ac2ec930c06cc87cf"
+HANDBOOK_SHA256 = "8773acc3082aaec39e5f25c1d355f23a9a704e029fe1d2348ad819b0c150030e"
 KATEX_SHA256 = "3d6c2bc1889f3ce4791fec1ff49667fa9239eece3c4f8ff99e557e28713531b6"
 
 REPORT_NAME = "小浣熊创作记录/公交时刻表里的等差数列.png"
