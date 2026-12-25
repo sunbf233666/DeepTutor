@@ -18,6 +18,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "scripts/resources/math_tutor_handbook.zh-CN.html"
+DEMO = ROOT / "examples/math-tutor-opc/index.html"
 KATEX = ROOT / "web/node_modules/katex"
 DEFAULT = ROOT.parent / "高中数学复习手册.html"
 
@@ -77,7 +78,15 @@ def build_handbook() -> bytes:
         raise FileNotFoundError("需要 KaTeX，请先运行 npm.cmd --prefix web ci --legacy-peer-deps")
     data = json.dumps(handbook_data(), ensure_ascii=False, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf-8")
+    labs = re.findall(
+        r"^// BEGIN OFFLINE MATH LABS$(.*?)^// END OFFLINE MATH LABS$",
+        DEMO.read_text(encoding="utf-8"),
+        re.M | re.S,
+    )
+    if len(labs) != 1 or "</script" in labs[0].lower():
+        raise ValueError("缺少可独立嵌入的互动实验")
     parts = {
+        "LABS": labs[0].strip(),
         "KATEX_CSS": _math_css(),
         "KATEX_JS": (KATEX / "dist/katex.min.js").read_text(encoding="utf-8"),
         "KATEX_LICENSE": escape((KATEX / "LICENSE").read_text(encoding="utf-8")),

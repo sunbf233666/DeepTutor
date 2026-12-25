@@ -46,8 +46,24 @@
     .search { display:flex; align-items:center; border:1px solid #b6c8c0; border-radius:9px; background:white; padding:0 11px; color:var(--muted) }
     .search:focus-within { box-shadow:0 0 0 2px #8dc7b6 }
     .search input { width:100%; min-width:0; padding:10px 8px; border:0; font-size:15px; line-height:1.5; background:none; color:var(--ink); outline:none }
-    .shortcuts { margin-top:10px; gap:5px }
-    .shortcuts button { padding:5px 6px; font-size:13px; flex:auto }
+    .shortcuts { margin-top:10px; display:grid; grid-template-columns:repeat(4,1fr); gap:4px }
+    .shortcuts button { white-space:nowrap }
+    .explore { margin-top:10px; width:100%; font-size:14px; color:var(--green); background:#e5f1e9; border-color:#c8e3d4; font-weight:650 }
+    #lab-list { width:min(780px,94vw); max-height:86dvh; border:0; padding:0; border-radius:15px; color:inherit; background:white }
+    #lab-list::backdrop { background:rgba(20,44,40,.42) }
+    #lab-list .spread { position:sticky; top:0; padding:14px 20px; background:#f1f7f2; border-bottom:1px solid var(--line) }
+    #lab-index { padding:0 20px 24px }
+    #lab-index h3 { margin:20px 0 7px; font-size:15px; color:var(--green) }
+    #lab-index div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:8px }
+    #lab-index button { text-align:left; padding:10px 14px }
+    #lab-index small { display:block; margin-bottom:4px; color:var(--green) }
+    #lab-output { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px }
+    #lab-output span { display:block; font-weight:550; color:var(--green); border-radius:6px; background:var(--jade); padding:4px 9px; font-size:14px }
+    .lab-body p { margin-bottom:12px }
+    .lab-body .line { gap:10px 16px }
+    .lab-body label { flex-wrap:wrap }
+    #lab[open] { background:#fbfdfa }
+    .shortcuts button { padding:5px 0; font-size:13px; flex:auto }
     #catalog-toggle { display:none }
     #catalog { min-height:0; display:flex; flex-direction:column }
     .catalog-head { padding:14px 19px 6px; gap:4px }
@@ -130,7 +146,7 @@
     @media(max-width:900px) {
       .shell { grid-template-columns:275px minmax(0,1fr) }
       .finder { padding-inline:14px }
-      .shortcuts { gap:4px }
+      .shortcuts { gap:3px; grid-template-columns:1fr 1fr 1.3fr 1.3fr }
       main { padding-inline:22px }
       .tools { margin-bottom:18px }
     }
@@ -174,6 +190,10 @@
   </style>
 </head>
 <body>
+<dialog id="lab-list" aria-labelledby="lab-list-title">
+  <div class="line spread"><h2 id="lab-list-title">互动实验</h2><button id="close-labs">关闭</button></div>
+  <div id="lab-index"></div>
+</dialog>
 <div class="shell">
   <aside class="rail" aria-label="查找方法">
     <div class="finder">
@@ -191,11 +211,16 @@
         <input id="search" type="search" aria-label="搜索章节、知识点、方法或公式" placeholder="搜方法、知识点或公式" autocomplete="off" maxlength="100">
       </label>
       <div class="line shortcuts" aria-label="常用方法">
-        <button data-search="错位相减">错位相减</button>
-        <button data-search="离心率">离心率</button>
-        <button data-search="导数">导数</button>
-        <button data-search="条件概率">条件概率</button>
+        <button data-search="三角函数图象">三角</button>
+        <button data-search="向量数量积">向量</button>
+        <button data-search="线面角">立体几何</button>
+        <button data-search="条件概率">概率</button>
+        <button data-search="切线方程">导数</button>
+        <button data-search="方差与标准差">统计</button>
+        <button data-search="错位相减">数列</button>
+        <button data-search="离心率">圆锥曲线</button>
       </div>
+      <button id="experiments" class="explore" aria-haspopup="dialog">浏览互动实验</button>
     </div>
     <div id="catalog">
       <div class="line spread catalog-head">
@@ -355,10 +380,52 @@ function persist() {
     storageNotice(false)
   }
 }
-const first = methods.find(item => item.method.aliases.includes('x2^x')) || methods[0]
+@@LABS@@
+const sumLab = {lab:'对齐相同的幂，逐列相减'}
+const ellipseLab = {lab:'椭圆越扁，离心率怎么变？'}
+const byName = new Map()
+for (const lab of Object.values(experiments)) {
+  for (const name of lab.names.split(' ')) byName.set(name, lab)
+}
+for (const name of '椭圆标准方程 椭圆的几何性质 直线与圆锥曲线 离心率 解析几何最值'.split(' ')) byName.set(name, ellipseLab)
+byName.set('数列求和', sumLab)
+const first = methods.find(item => item.topic.name === '三角函数图象') || methods[0]
+const labList = $('#lab-list')
+const listed = new Set()
+for (const chapter of course) {
+  const grid = make('div')
+  for (const topic of chapter.topics) {
+    const lab = byName.get(topic.name)
+    if (!lab || listed.has(lab)) continue
+    if (lab.names && lab.names.split(' ')[0] !== topic.name) continue
+    if (lab === ellipseLab && topic.name !== '离心率') continue
+    listed.add(lab)
+    const preferred = lab === ellipseLab ? '离心率' : lab.names?.split(' ')[0] || topic.name
+    const entry = methods.find(item => item.topic.name === preferred)
+    const link = button(lab.lab, () => {
+      labList.close()
+      search.value = ''
+      filter.value = 'all'
+      choose(entry)
+      $('#lab').open = true
+      $('#lab summary').focus({preventScroll:true})
+      $('#lab').scrollIntoView?.({block:'start'})
+    })
+    link.prepend(make('small', preferred))
+    grid.append(link)
+  }
+  if (grid.children.length) $('#lab-index').append(make('h3', chapter.title),grid)
+}
+$('#experiments').textContent = '浏览 ' + listed.size + ' 个互动实验　↗'
+$('#experiments').onclick = () => labList.showModal()
+$('#close-labs').onclick = () => labList.close()
 function fromHash() {
-  const topic = new URLSearchParams(location.hash.slice(1)).get('topic')
-  if (topic) return methods.find(item => item.topic.name === topic) || first
+  const params = new URLSearchParams(location.hash.slice(1))
+  const topic = params.get('topic')
+  if (topic) {
+    const entries = methods.filter(item => item.topic.name === topic)
+    return entries.find(item => item.method.title === params.get('method')) || entries[0] || first
+  }
   return methods[Number(/^#m(\d+)$/.exec(location.hash)?.[1])] || first
 }
 let current = fromHash()
@@ -373,7 +440,8 @@ function setCatalog(open) {
 }
 function choose(item, push = true) {
   current = item
-  if (push && location.hash !== '#m' + item.id) location.hash = 'm' + item.id
+  const fragment = '#topic=' + encodeURIComponent(item.topic.name) + '&method=' + encodeURIComponent(item.method.title)
+  if (push && location.hash !== fragment) location.hash = fragment
   renderMethod()
   renderCatalog(true)
   setCatalog(false)
@@ -441,7 +509,7 @@ function renderCatalog(recenter = false) {
       list.append(row)
     }
     if (!visible.length) {
-      const hint = query ? '没有匹配的方法。试试较短的词，如“焦距”或“求和”。' :
+      const hint = query ? '没有匹配的方法。试试较短的词，如“投影”或“切线”。' :
         filter.value === 'saved' ? '在右上角点“收藏”，就能把这个方法留在这里。' :
         filter.value === 'review' ? '自测答错或查看解析后，方法会出现在这里。' : '独立答对自测后，方法会出现在这里。'
       list.append(make('p', hint, 'empty'))
@@ -637,29 +705,29 @@ $('form').onsubmit = event => {
 function renderLab() {
   const lab = $('#lab')
   const body = $('.lab-body')
-  lab.open = false
+  lab.open = current === first && !location.hash
   body.replaceChildren()
-  const aliases = current.method.aliases
-  const sum = aliases.includes('x2^x')
-  lab.hidden = !sum && !aliases.includes('离心率公式')
+  const scene = byName.get(current.topic.name)
+  lab.hidden = !scene
   if (lab.hidden) return
-  $('#lab summary').textContent = sum ? '动手试一试 · 对齐相同的幂，逐列相减' : '动手试一试 · 椭圆越扁，离心率怎么变？'
+  $('#lab summary').textContent = '动手试一试 · ' + scene.lab
   const controls = make('div', undefined, 'line')
   const plot = make('div')
   plot.id = 'plot'
   const result = make('p')
   result.setAttribute('aria-live', 'polite')
   body.append(controls, plot, result)
-  function slider(label, min, max, initial) {
+  function slider(label, min, max, initial, step=1, unit='') {
     const row = make('label')
     const input = make('input')
     input.type = 'range'
     input.min = min
     input.max = max
+    input.step = step
     input.value = initial
-    const name = make('span', label + ' = ' + initial)
+    const name = make('span', label + ' = ' + initial + unit)
     input.oninput = () => {
-      name.textContent = label + ' = ' + input.value
+      name.textContent = label + ' = ' + input.value + unit
       update()
     }
     row.append(name, input)
@@ -667,7 +735,22 @@ function renderLab() {
     return () => Number(input.value)
   }
   let update
-  if (sum) {
+  if (scene.render) {
+    body.prepend(make('p', scene.hint))
+    const dimensions = scene.controls.map(([name,min,max,step,start,unit]) => slider(name,min,max,start,step,unit))
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg')
+    svg.setAttribute('viewBox','0 0 480 180')
+    svg.setAttribute('role','img')
+    svg.setAttribute('width','580')
+    plot.append(svg)
+    result.id = 'lab-output'
+    update = () => {
+      const [drawing,metrics] = scene.render(...dimensions.map(get => get()))
+      svg.innerHTML = drawing
+      svg.setAttribute('aria-label', scene.lab + '。' + metrics.join('，'))
+      result.replaceChildren(...metrics.map(m => make('span', m)))
+    }
+  } else if (scene === sumLab) {
     body.prepend(math(make('p'), '设 $S=1\\cdot q+2\\cdot q^2+\\cdots+n\\cdot q^n$。下表每格只写系数，横线表示这一列没有项。'))
     const count = slider('项数 n', 2, 7, 4)
     const ratio = slider('公比 q', 2, 4, 2)

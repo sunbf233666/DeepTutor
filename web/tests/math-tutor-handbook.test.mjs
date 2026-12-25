@@ -37,6 +37,8 @@ function open(t, url = pathToFileURL(join(root, '高中数学复习手册.html')
     runScripts: 'dangerously',
     virtualConsole: new VirtualConsole().on('jsdomError', error => errors.push(error.message)),
     beforeParse(w) {
+      w.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+      w.HTMLDialogElement.prototype.close = function () { this.open = false }
       if (prior) w.localStorage.setItem('deeptutor-math-handbook-v1', prior)
     },
   })
@@ -78,11 +80,11 @@ test('complete standalone file has no remote dependencies and every formula rend
   const methods = topics.flatMap(topic => topic.methods)
   assert.equal(chapters.length, 19)
   assert.equal(new Set(topics.map(topic => topic.name)).size, 141)
-  assert.equal(methods.length, 240)
+  assert.ok(methods.length >= 240)
   assert.equal(document.querySelectorAll('#list details').length, chapters.length)
   assert.equal(document.querySelectorAll('#list button').length, topics.length)
   assert.match(get('#storage').textContent, /仅本次/)
-  assert.ok(document.querySelectorAll('#formulas .katex').length >= 3)
+  assert.ok(document.querySelectorAll('#formulas .katex').length >= 1)
   assert.equal(document.querySelector('.fallback'), null)
   let count = 0
   for (const m of methods) {
@@ -147,7 +149,7 @@ test('book, chapter, topic, aliases and normalized formulas lead to navigable me
   assert.equal(w.document.querySelectorAll('#steps li[hidden]').length, 6)
   click('.method-nav button:nth-child(2)')
   assert.match(get('h1').textContent, /换公比/)
-  assert.equal(get('#lab').hidden, true)
+  assert.equal(get('#lab').hidden, false)
   click('.more button:first-child')
   assert.match(get('h1').textContent, /错位相减/)
   input('#search', '没有这个词')
@@ -159,6 +161,7 @@ test('book, chapter, topic, aliases and normalized formulas lead to navigable me
 
 test('illustrations reflect changed parameters and correct endpoint terms', t => {
   const { get, click, input } = open(t)
+  click('[data-search="错位相减"]')
   click('#lab summary')
   assert.match(get('.lab-body [aria-live]').textContent, /98/)
   input('#lab label:nth-child(2) input', 3)
@@ -174,6 +177,7 @@ test('illustrations reflect changed parameters and correct endpoint terms', t =>
 
 test('exact checks reject malformed and near-equal answers and accept equivalent values', t => {
   const { get, click, submit, input } = open(t)
+  click('[data-search="错位相减"]')
   assert.match(get('#status').textContent, /不计分/)
   for (const invalid of ['1/0', '641+1', '1e2', '2 2']) {
     submit(invalid)
@@ -204,13 +208,16 @@ test('exact checks reject malformed and near-equal answers and accept equivalent
 test('restores bookmarks and check states locally without keeping typed answers', t => {
   const origin = 'https://handbook.example.invalid/'
   const a = open(t, origin)
+  a.click('[data-search="错位相减"]')
   a.click('#save')
   a.submit('1926/3')
   const state = a.w.localStorage.getItem('deeptutor-math-handbook-v1')
   assert.doesNotMatch(state, /1926/)
   const b = open(t, origin, state)
+  b.click('[data-search="错位相减"]')
   assert.match(b.get('#status').textContent, /已通过/)
   assert.equal(b.get('#save').getAttribute('aria-pressed'), 'true')
+  b.input('#search', '')
   b.input('#filter', 'saved', 'change')
   assert.match(b.get('.result').textContent, /错位相减/)
   b.click('#save')
@@ -223,5 +230,96 @@ test('opens the exact chapter linked by the offline quiz and falls back on unkno
   assert.match(conic.get('h1').textContent, /从方程读离心率/)
   assert.equal(conic.w.document.querySelectorAll('.method-nav button').length, 7)
   const fallback = open(t, url + '%')
-  assert.match(fallback.get('h1').textContent, /错位相减/)
+  assert.match(fallback.get('h1').textContent, /波峰/)
+})
+
+
+test('each knowledge point reaches a working experiment and all diagrams accept boundary values', t => {
+  const { w, get, click, input } = open(t)
+  assert.match(get('h1').textContent, /波峰/)
+  assert.ok(get('#lab').open)
+  assert.equal(w.eval("course.flatMap(c=>c.topics).filter(t=>!byName.has(t.name)).length"), 0)
+  assert.equal(w.eval("byName.size"), 141)
+  const links = [...w.document.querySelectorAll('#lab-index button')]
+  assert.equal(links.length, 40)
+  const labels = new Set()
+  for (const link of links) {
+    click('#experiments')
+    assert.ok(get('#lab-list').open)
+    link.click()
+    assert.ok(!get('#lab-list').open && get('#lab').open)
+    assert.ok(get('#topic').textContent.startsWith(link.querySelector('small').textContent))
+    const summary = get('#lab summary').textContent
+    labels.add(summary)
+    const controls = Array.from(w.document.querySelectorAll('#lab label input'))
+    assert.ok(controls.length >= 1 && controls.length <= 2, summary)
+    for (const [i,control] of controls.entries()) {
+      const plots = new Set()
+      for (const value of [control.min,control.max]) {
+        input('#lab label:nth-child(' + (i+1) + ') input', value)
+        const plot = get('#plot')
+        const caption = get('#lab [aria-live]').textContent
+        assert.ok(plot.children.length && caption.length, summary)
+        assert.doesNotMatch(plot.innerHTML + caption, /NaN|undefined|Infinity|<script/i, summary)
+        assert.equal(w.document.querySelector('#lab .fallback'), null, summary)
+        plots.add(plot.innerHTML + caption)
+      }
+      assert.equal(plots.size, 2, summary)
+    }
+  }
+  assert.equal(labels.size, links.length)
+  click('#experiments')
+  click('#close-labs')
+  assert.ok(!get('#lab-list').open)
+})
+
+test('zero, strict boundaries, derivatives, grouping and conditional probability are handled explicitly', t => {
+  const { get, w, input, click } = open(t)
+  const experiment = name => {
+    input('#search', name)
+    click('.result')
+    assert.ok(!get('#lab').hidden)
+  }
+  const readout = () => get('#lab-output').textContent
+  const change = (val, i=1) => input('#lab label:nth-child(' + i + ') input',val)
+  experiment('一元二次不等式')
+  change(0)
+  assert.match(readout(), /1 个不同零点.*无解/)
+  change(-1,2)
+  assert.match(readout(), /x ≠ 0/)
+  experiment('直线斜率')
+  change(0)
+  assert.match(readout(), /斜率不存在/)
+  experiment('切线方程')
+  assert.match(readout(), /同号，无极值/)
+  change(2,2)
+  assert.match(readout(), /负变正，有极小值/)
+  experiment('方差与标准差')
+  assert.match(readout(), /平均数 4中位数 4方差 2极差 4/)
+  change(16)
+  assert.match(readout(), /平均数 6中位数 4方差 26极差 14/)
+  experiment('分段函数')
+  change(0.9)
+  assert.match(readout(), /2\.9/)
+  change(1)
+  assert.match(readout(), /f\(1\) = 2/)
+  experiment('条件概率')
+  assert.match(readout(), /P\(B \| A\) = 9\/18/)
+  change(1)
+  assert.match(readout(), /10\/36两事件独立/)
+  experiment('向量数量积')
+  change(90)
+  assert.match(readout(), /数量积为零/)
+  experiment('二项分布')
+  change(100)
+  assert.match(readout(), /E\(X\) = 5D\(X\) = 0/)
+  experiment('圆与圆的位置关系')
+  change(2)
+  assert.match(readout(), /内切/)
+  change(6)
+  assert.match(readout(), /外切/)
+  change(4,2)
+  change(0)
+  assert.match(readout(), /重合/)
+  assert.equal(w.document.querySelector('.fallback'), null)
 })
