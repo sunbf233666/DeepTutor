@@ -264,6 +264,34 @@ dialog::backdrop{background:#12362f73;backdrop-filter:blur(4px)}
 .notice.show{opacity:1;transform:translate(-50%,0)}
 .spacer{margin-top:13px}
 [aria-current="page"] .pct{font-weight:640}
+/* Formula walk-throughs and the correction sequence share the lesson sheet. */
+.cases{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cases .bus-feature>span{display:grid;min-width:0}
+.repair-feature,.repair-feature:hover{background:var(--tint);color:var(--deep);border-color:#c4dece}
+.repair-feature:hover{background:#dff0e3;border-color:#7aaf9b}
+.repair-feature small{color:#44745f}
+.guide-panels{display:grid;gap:10px;margin-top:23px;padding-top:18px;border-top:1px solid var(--line)}
+.guide-panels details{padding:12px 15px;border:1px solid var(--line);border-radius:13px;background:white;font-size:14px}
+.guide-panels summary{display:flex;justify-content:space-between;gap:8px;color:var(--accent);align-items:center;cursor:pointer;font-weight:620;list-style:none}
+.guide-panels [open] summary svg{transform:rotate(180deg)}
+.guide-panels ol{display:grid;gap:8px;padding:12px 0 2px 20px;line-height:1.8}
+.guide-panels li::marker{color:var(--accent);font-weight:620}
+.check-path{display:grid;list-style:none;padding:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.check-path li{display:flex;align-items:center;justify-content:center;gap:7px;background:#f2f4f0;border-radius:10px;min-height:42px;color:var(--muted);font-size:13px}
+.check-path b{display:grid;place-items:center;background:#fff;border-radius:50%;width:21px;height:21px;flex-shrink:0;color:var(--deep)}
+.check-path .done{background:var(--tint);color:var(--accent)}
+.check-path [aria-current]{background:var(--deep);color:#fff;font-weight:650}
+.original,.step-tip,.reteach p{font-size:14px;color:var(--muted)}
+.original,.step-tip p{margin-top:6px}
+.step-tip summary{cursor:pointer;color:var(--accent);font-weight:600}
+.challenge{display:grid;gap:12px}
+.challenge label{display:grid;grid-template-columns:1fr minmax(150px,30%);gap:13px;align-items:center;font-size:15px;font-weight:600}
+.challenge input{width:100%;padding:10px 13px;background:#fff;border:1px solid #b7d0c2;border-radius:11px;font-size:16px;font-weight:500}
+.challenge input::placeholder{font-size:13px}
+.check-question{font-size:17px;line-height:1.75}
+.check-answer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px 15px;padding-top:8px;border-top:1px solid #17423818}
+.reteach{display:grid;gap:9px}
+.reteach .practice-steps{padding-left:23px}
 @media(max-width:950px){
   .layout{grid-template-columns:211px minmax(0,1fr);gap:18px}
   .wrap{padding:20px 21px}
@@ -277,6 +305,7 @@ dialog::backdrop{background:#12362f73;backdrop-filter:blur(4px)}
   .tabs{gap:23px}
 }
 @media(max-width:780px){
+  .cases{grid-template-columns:minmax(0,1fr);gap:0}
   .top-inner{padding:12px 17px;min-height:59px}
   .landing{padding:18px 17px 28px}
   .toolbar{gap:10px}
@@ -297,6 +326,11 @@ dialog::backdrop{background:#12362f73;backdrop-filter:blur(4px)}
   .controls .ranges{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:600px){
+  .challenge label{grid-template-columns:minmax(0,1fr);gap:7px}
+  .challenge .button{width:100%}
+  .check-path{gap:5px}
+  .check-path li{flex-direction:column;gap:3px;padding:7px 3px;font-size:12px;text-align:center}
+  .guide-panels ol{padding-left:16px}
   .top-inner{padding:11px 15px}
   .brand{font-size:15px;gap:8px}
   .brand svg{width:32px;height:32px}
@@ -456,6 +490,8 @@ const coverArt = `<svg class="cover-art" viewBox="0 0 380 285" aria-hidden="true
 <text x="224" y="22">P</text><text x="355" y="162">x</text><text x="201" y="22">y</text><text x="260" y="253" font-size="20">a² − b² = c²</text></g></svg>`;
 const mini = key => `<svg class="mini" viewBox="0 0 72 50" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${({
   seq:[0,1,2,3,4].map(i=>`<rect x="${6+13*i}" y="${36-7*i}" width="8" height="${8+7*i}" rx="2" fill="${i===3?'#de7331':'currentColor'}" opacity="${i===4?'.3':1}" stroke="none"/>`).join(''),
+  ecc:'<ellipse cx="36" cy="25" rx="29" ry="15"/><path d="M4 25H68" opacity=".3"/><path d="M36 26H61" stroke="#de7331" stroke-width="3"/><circle cx="36" cy="25" r="2.4" fill="currentColor"/><circle cx="61" cy="25" r="3" fill="#de7331"/><path d="M20 32Q36 23 52 32" stroke-dasharray="2 3"/>',
+  sum:'<path d="M7 9H52M21 24H66M7 30H66M7 41H66" stroke-dasharray="10 5" stroke-width="5"/><path d="M7 24H17M56 9H66" opacity=".25" stroke-width="5"/><path d="M7 41H17M56 41H66" stroke="#de7331" stroke-width="5"/>',
   ellipse:'<ellipse cx="36" cy="25" rx="29" ry="17"/><path d="M2 25H70M36 2v46" opacity=".45"/><path d="M12.5 25 53.4 11.4 59.5 25" stroke="#dc702f"/><circle cx="12.5" cy="25" r="2" fill="currentColor"/><circle cx="59.5" cy="25" r="2" fill="currentColor"/>',
   derivative:'<path d="M3 29H69M29 3v44" opacity=".4"/><path d="M5 43Q17-10 35 22T68 6" stroke-width="2.4"/><path d="M16 2 57 44" stroke="#de7331" stroke-width="2.3"/><circle cx="35" cy="22" r="2.6" fill="#de7331" stroke="none"/>',
   mono:'<path d="M4 33H68M36 2V48" opacity=".4"/><path d="M5 5Q36 77 67 5" stroke-width="2.3"/><path d="M36 41Q51.5 41 67 5l-7 2m7-2 1 7" stroke="#de7331" stroke-width="2.5"/>'
@@ -496,7 +532,7 @@ const topics={
   ellipse:{
     title:'椭圆标准方程',chapter:'圆锥曲线',book:'选择性必修第一册',goal:'想弄懂椭圆标准方程',tag:'椭圆的几何性质',
     summary:'把固定长度的绳子两端钉在焦点上，笔尖拉紧绳子移动，画出的就是椭圆。长轴经过两个焦点。',
-    formula:'c² = a² − b²　　|PF₁| + |PF₂| = 2a',lab:'移动笔尖，哪一个量保持不变？',
+    formula:'c² = a² − b²　　e = c/a　　|PF₁| + |PF₂| = 2a',lab:'移动笔尖，哪一个量保持不变？',
     hint:'拖动椭圆上的橙点 P，或改变半焦距 c。试一试交换长轴方向。',
     tip:'先把右边化为 1。较大的分母对应长轴所在的方向，再用 c² = a² − b² 求半焦距。',
     note:'我会先找较大分母所在的轴，再求半焦距 c。两个焦点的距离为 2c，绳长为 2a。',
@@ -516,6 +552,54 @@ const topics={
        solution:['距离和为 26，所以 a = 13。两焦点相距 10，所以 c = 5。','短半轴长 b = √(13² − 5²) = √144 = 12。'],why:'再判断一次焦点的位置，完整区分 a、b、c。'}
     ]
   },
+  ecc:{
+    title:'圆锥曲线离心率',chapter:'圆锥曲线',book:'选择性必修第一册',goal:'想学圆锥曲线的离心率',tag:'离心率',
+    summary:'椭圆和双曲线有两个焦点。中心到一个焦点的距离叫半焦距 c，两个焦点相距 2c。把 c 除以半长轴或半实轴 a，就得到不随整体缩放而变的离心率 e。',
+    formula:'e = c/a　　椭圆 0 < e < 1　　抛物线 e = 1　　双曲线 e > 1',
+    lab:'相同的 a、b，为什么一个加、一个减？',
+    hint:'固定 a = 5，拖动 b。橙点是焦点，绿色短线是顶点。左图的焦点在顶点内侧，右图在外侧。图中两条曲线共用长度单位。',
+    tip:'椭圆认大分母，双曲线认正项。分母给的是 a²、b²。抛物线只有一个焦点，用到焦点与到准线的距离比解释 e = 1。',
+    note:'我先把右边化为 1，读出 a² 和 b²。椭圆做差，双曲线做和，开方求出 c，再用 c/a 验算离心率范围。',
+    controls:[['半轴 b',1,4.9,0.1,4]],
+    questions:[
+      {name:'从焦距到离心率',text:'求椭圆 x²/25 + y²/9 = 1 的离心率。用精确分数或有限小数作答。',key:'4/5',value:4/5,
+       sample:'a = 5，b = 3，c = √(25 − 9) = 4。\n焦距 2c = 8，所以 e = 8/5。\n答案：8/5',
+       worked:'a = 5，c = √(25 − 9) = 4。\ne = c/a = 4/5\n答案：4/5',
+       cue:'观察两个焦点与中心的位置。e 的分子表示哪两个点之间的距离？',
+       error:'把整个焦距当作了半焦距',detail:'离心率的分子只量中心到一个焦点的距离。分子和分母要同步取半长或全长。',
+       solution:['标准方程右边为 1，较大分母 25 是 a²，故 a = 5，b = 3。','椭圆满足 c² = a² − b² = 16，故 c = 4，焦距 2c = 8。','e = c/a = 4/5。若用整个焦距，就要除以整个长轴长，8/10 仍为 4/5。'],why:'保持比值的含义，改看双曲线中 c² 怎样计算。'},
+      {name:'正项在纵轴时',text:'求双曲线 y²/9 − x²/16 = 1 的离心率。请写精确分数。',key:'5/3',value:5/3,
+       sample:'a = 3，b = 4。\n把虚半轴长当成半焦距，e = b/a = 4/3。\n答案：4/3',
+       worked:'c² = 9 + 16 = 25，c = 5。\ne = 5/3\n答案：5/3',
+       cue:'先找正项分母，再辨认实半轴、虚半轴和半焦距。',
+       error:'把虚半轴当作了半焦距',detail:'正项分母对应 a²。另一个分母给出 b²，还需要通过双曲线的轴长关系求出半焦距。',
+       solution:['正项是 y²/9，因此 a² = 9，a = 3。另一项给 b² = 16。','双曲线的焦点在顶点外侧，c² = a² + b² = 25，所以 c = 5。','e = c/a = 5/3，大于 1。只验算范围仍不能排除 4/3，还需核对 c。'],why:'回到椭圆，判断改变曲线类型后哪个符号随之改变。'}
+    ]
+  },
+  sum:{
+    title:'错位相减求和',chapter:'数列',book:'选择性必修第二册',goal:'想学数列求和里的错位相减',tag:'等差乘等比',
+    summary:'把 x 依次取 1、2、…、n，求 x·2ˣ 的和。用 k 标记正在加的那一项。系数 k 每次加 1，幂 2ᵏ 每次乘 2。整行乘 2，就能把相邻的系数移到同一个幂次下相减。',
+    formula:'Sₙ = 1·2¹ + 2·2² + ⋯ + n·2ⁿ = (n − 1)·2ⁿ⁺¹ + 2',
+    lab:'对齐同次幂，只看每一列的系数',
+    hint:'绿行取 2Sₙ 减 Sₙ。短横表示缺项，按 0 算。拖动项数，观察橙色的首列和末列。下方显示各列乘回相应幂后的结果。',
+    tip:'先框起没有配对的首末项。若反过来算 Sₙ − 2Sₙ，左边等于 −Sₙ，右边每一列也要一起换号。',
+    note:'看到一次式乘等比项，我会先乘公比，按幂次对齐，再单独核对首列和末列。算 qS − S 时最后要除以 q − 1。',
+    controls:[['项数 n',1,7,1,4]],
+    questions:[
+      {name:'首列有没有消失',text:'设 S₄ = 1·2¹ + 2·2² + 3·2³ + 4·2⁴。用 2S₄ − S₄ 错位相减，求 S₄。',key:'98',value:98,
+       sample:'2S₄ = 1·2² + 2·2³ + 3·2⁴ + 4·2⁵。\n2S₄ − S₄ = 4·2⁵ − (2² + 2³ + 2⁴) = 100\n答案：100',
+       worked:'2S₄ − S₄ = 4·2⁵ − (2¹ + 2² + 2³ + 2⁴) = 98\n答案：98',
+       cue:'把两行都写到 2¹ 这一列。缺少的项看作 0，再按指定方向相减。',
+       error:'漏掉了没有配对的首列',detail:'乘 2 后整行向高次幂移动一格。没有配对的列也要参与相减，特别注意最左边的符号。',
+       solution:['2S₄ = 1·2² + 2·2³ + 3·2⁴ + 4·2⁵。','在 2S₄ − S₄ 中，2¹ 的系数为 0 − 1 = −1。中间三列分别为 1 − 2、2 − 3、3 − 4。','最后 2⁵ 的系数为 4。故 S₄ = 4·32 − (2 + 4 + 8 + 16) = 98。','代回原和，2 + 8 + 24 + 64 = 98。'],why:'把公比换成 3，再看相减之后左边剩下几份原和。'},
+      {name:'公比换成 3',text:'设 T = 1·3¹ + 2·3² + 3·3³。用 3T − T 错位相减，求 T。',key:'102',value:102,
+       sample:'3T − T = 3·3⁴ − (3¹ + 3² + 3³) = 204。\n所以 T = 204\n答案：204',
+       worked:'3T − T = 2T = 204。\nT = 204/2 = 102\n答案：102',
+       cue:'相减之后，等号左边还有多少个 T？',
+       error:'把相减后的数值直接当成原和',detail:'两行相减，左侧的倍数也跟着变化。应先合并同类项，再解出一份原和。',
+       solution:['3T = 1·3² + 2·3³ + 3·3⁴。','3T − T = 3·3⁴ − (3 + 9 + 27) = 204。','左侧合并为 (3 − 1)T = 2T，所以 T = 204/2 = 102。','直接相加得 3 + 18 + 81 = 102，可核对。'],why:'再检查公比为 2 时，首末两项是怎样留下的。'}
+    ]
+  },
   derivative:{
     title:'导数运算',chapter:'一元函数的导数',book:'选择性必修第二册',goal:'想学复合函数求导',tag:'复合函数',
     summary:'先看外层函数的变化率，再乘内层函数的变化率。曲线在一点的切线斜率就是这里的导数。',
@@ -529,13 +613,13 @@ const topics={
        sample:'令 u = 3x − 1。\nf′(x) = 4(3x − 1)³\nf′(1) = 4 × 2³ = 32\n答案：32',
        worked:'f′(x) = 4(3x − 1)³ × 3\nf′(1) = 12 × 2³ = 96\n答案：96',
        cue:'先算 u = 3x − 1 对 x 的导数，再看总变化率还差一个什么因子。',
-       error:'漏乘内层导数 3',detail:'32 是外层函数对 u 的变化率。u = 3x − 1 每随 x 变化 1 个单位就改变 3 个单位，所以还要乘以 3。',
+       error:'漏乘内层导数',detail:'32 是外层函数对 u 的变化率。u = 3x − 1 每随 x 变化 1 个单位就改变 3 个单位，所以还要乘以 3。',
        solution:['令 u = 3x − 1，外层 u⁴ 的导数为 4u³，内层导数为 3。','f′(1) = 4 × 2³ × 3 = 96。'],why:'换一个内层系数，检查能否独立补上链式法则的最后一步。'},
       {name:'换一个内层系数',text:'设 g(x) = (2x + 1)³。求 g′(1)。',key:'54',value:54,
        sample:'g′(x) = 3(2x + 1)²\ng′(1) = 3 × 3² = 27\n答案：27',
        worked:'g′(x) = 3(2x + 1)² × 2\ng′(1) = 3 × 3² × 2 = 54\n答案：54',
        cue:'内层 2x + 1 的导数是多少？它应该乘在哪一步？',
-       error:'漏乘内层导数 2',detail:'27 只计算了外层的变化率，内层 2x + 1 对 x 的变化率为 2。',
+       error:'漏乘内层导数',detail:'27 只计算了外层的变化率，内层 2x + 1 对 x 的变化率为 2。',
        solution:['g′(x) = 3(2x + 1)² × 2。','代入 1，得到 g′(1) = 3 × 9 × 2 = 54。'],why:'回到四次幂，重新检查每一层的导数。'}
     ]
   },
@@ -579,19 +663,21 @@ const gradeIn = value => {
   if (/高考|一轮复习/.test(value)) return '高三';
 };
 function matchTopic(goal) {
+  if(/错位|求和|等差乘等比|[kxn]\s*[·*×]?\s*[23]\s*(?:\^\s*[kxn]|[ᵏˣⁿ])/i.test(goal))return 'sum';
+  if(/离心率|双曲线|抛物线|圆锥曲线/.test(goal))return 'ecc';
   const patterns={seq:/等差|公差|数列|通项|项数/,ellipse:/椭圆|焦点|圆锥|半焦距/,derivative:/导数|复合函数|求导|切线|链式|斜率/,mono:/单调|增减|递增|递减|二次函数|函数性质/};
-  return topicKeys.map(key=>({key,index:goal.search(patterns[key])})).filter(i=>i.index>=0).sort((a,b)=>a.index-b.index)[0]?.key;
+  return Object.keys(patterns).map(key=>({key,index:goal.search(patterns[key])})).filter(i=>i.index>=0).sort((a,b)=>a.index-b.index)[0]?.key;
 }
-const baseOrder=grade=>grade==='高一'?['mono','seq','ellipse','derivative']:grade==='高三'?['derivative','ellipse','seq','mono']:['seq','ellipse','derivative','mono'];
+const baseOrder=grade=>grade==='高一'?['mono','seq','ellipse','ecc','sum','derivative']:grade==='高三'?['derivative','ecc','sum','ellipse','seq','mono']:['seq','ecc','sum','ellipse','derivative','mono'];
 const startingKey=(grade,goal)=>matchTopic(goal)||baseOrder(grade)[0];
-const initial=()=>({grade:'高二',goal:'我是高二学生，想学等差数列',key:'seq',attempts:[],notes:{},started:false,session:Date.now()});
+const initial=()=>({grade:'高二',goal:'我是高二学生，想学等差数列',key:'seq',attempts:[],notes:{},ratings:{},started:false,session:Date.now()});
 const storageKey='deeptutor-math-opc-v1';
 let persistent=true;
 function loadState() {
   try {
     const data=JSON.parse(localStorage.getItem(storageKey));
     if (data&&grades.includes(data.grade)&&typeof data.goal==='string'&&topicKeys.includes(data.key)&&Array.isArray(data.attempts)&&data.notes&&
-        data.attempts.every(a=>validQuestion(a.key,a.index)&&Number.isFinite(a.after))) return data;
+        data.attempts.every(a=>validQuestion(a.key,a.index)&&(a.after===null||Number.isFinite(a.after)))) return data;
   } catch { persistent=false; }
   return initial();
 }
@@ -605,10 +691,26 @@ const qid=(key=state.key,i=index)=>key+'-'+i;
 const order=()=>[...new Set([startingKey(state.grade,state.goal),...baseOrder(state.grade)])];
 const attemptsFor=(key=state.key)=>state.attempts.filter(a=>a.key===key);
 const recent=(key=state.key,i=index)=>attemptsFor(key).filter(a=>a.index===i).at(-1);
-const mastery=(key=state.key)=>attemptsFor(key).at(-1)?.after;
+// Keep existing progress when an older local demo is opened.
+if(!state.ratings){
+  state.ratings={};
+  for(const a of state.attempts){
+    const rating=state.ratings[a.key]??={value:null,seen:[]};
+    rating.value=a.after;
+    const slot=a.index+'/first';
+    if(!rating.seen.includes(slot))rating.seen.push(slot);
+    if(!a.correct&&a===recent(a.key,a.index)){
+      a.path=freshPath();
+      a.detail=topics[a.key].questions[a.index].cue;
+    }
+  }
+}
+const mastery=(key=state.key)=>state.ratings[key]?.value??undefined;
 const percentage=value=>value==null?'待测':value+'%';
 const needsWork=(key=state.key,i=index)=>recent(key,i)?.correct===false;
-const weak=()=>order().filter(k=>mastery(k)<65).sort((a,b)=>mastery(a)-mastery(b));
+const unfinished=key=>topics[key].questions.some((_,i)=>needsWork(key,i));
+const weak=()=>order().filter(k=>unfinished(k)||mastery(k)<65).sort((a,b)=>
+  Number(unfinished(b))-Number(unfinished(a))||(mastery(a)??50)-(mastery(b)??50));
 function unanswered(key=state.key) {
   const choices=topics[key].questions;
   const pending=choices.findIndex((_,i)=>needsWork(key,i));
@@ -674,7 +776,7 @@ function home() {
       <div class="intro">
         <div class="kicker">${icon('book',18)}高中数学 · 人教 A 版</div>
         <h1 tabindex="-1">把数学难点<br><em>一步步拆开<svg class="underline" viewBox="0 0 150 14" aria-hidden="true"><path d="M3 10 Q74 -2 147 7" stroke="#e58a44" stroke-width="5" stroke-linecap="round" fill="none"/></svg></em></h1>
-        <p>动手试一试，写下你的解题思路。<br>从错题里找到薄弱点，再练一道。</p>
+        <p>先自己改对卡住的那一步。<br>再换一道题，看看能不能独立做出来。</p>
       </div>${coverArt}
     </div>
     <form class="goal" id="goal-form">
@@ -686,22 +788,25 @@ function home() {
         <button class="button big primary" type="submit">生成知识地图 ${icon('arrow')}</button>
       </div>
       <div class="samples" id="samples">${sampleButtons(samples)}</div>
+      <div class="cases"><button class="bus-feature repair-feature" type="button" data-action="demo">
+        ${icon('pen',23)}<span><strong>体验错步订正 · 第 6 项为什么算成了 23？</strong><small>补一步 → 独立换题 → 按结果补讲</small></span>${icon('arrow',18)}
+      </button>
       <button class="bus-feature" type="button" data-action="bus">
         ${icon('bus',23)}<span><strong>试一试 · 公交发车双时间轴</strong><small>${busCredit}</small></span>${icon('arrow',18)}
-      </button>
+      </button></div>
       <p class="alert" id="goal-alert" role="alert"></p>
     </form>
     <div class="api-panel">${icon('config',23)}<div class="body">
       <strong>离线体验无需密钥</strong>
       <p>实时 AI 诊断和答疑请在完整版「数学家教」中配置自己的大模型 API，再选择家教模型。</p>
     </div><button class="button" data-action="api">配置大模型 API ${icon('arrow',15)}</button></div>
-    <div class="footnote">${icon('lock',14)}<span>离线规则示例 · 4 个知识点 · ${questionCount} 道练习 · 此页不收取密钥</span></div>
+    <div class="footnote">${icon('lock',14)}<span>离线规则示例 · ${topicKeys.length} 个知识点 · ${questionCount} 道练习 · 此页不收取密钥</span></div>
     ${state.started?`<div class="group helpstrip"><button class="link" data-action="resume">继续学习 · ${topic().title} ${icon('arrow',15)}</button><span>　</span><button class="link" data-action="reset">清空体验记录</button></div>`:''}
   </section>`;
 }
 function sampleButtons(samples) {
   return samples.map(key=>`<button type="button" data-action="sample" data-key="${key}" aria-pressed="${startingKey(grade,goal)===key}">
-    ${mini(key)}<span><strong>${topics[key].title}</strong><small>${({seq:'数一数间隔',ellipse:'拖动椭圆上的点',derivative:'观察切线斜率',mono:'从左往右看'})[key]}</small></span>${icon('arrow',16)}
+    ${mini(key)}<span><strong>${topics[key].title}</strong><small>${({seq:'数一数间隔',ecc:'看清 c 和 a',sum:'对齐同次幂',ellipse:'拖动椭圆上的点',derivative:'观察切线斜率',mono:'从左往右看'})[key]}</small></span>${icon('arrow',16)}
   </button>`).join('');
 }
 function updateGoal() {
@@ -717,7 +822,7 @@ function buildMap() {
   state={...state,grade,goal,key:startingKey(grade,goal),started:true};
   save();
   navigate('learn');
-  if(!matchTopic(goal))say(`体验版提供 4 个知识点，先从${grade}示例「${topic().title}」开始。`);
+  if(!matchTopic(goal))say(`体验版提供 ${topicKeys.length} 个知识点，先从${grade}示例「${topic().title}」开始。`);
 }
 function mapContent() {
   const keys=order();
@@ -737,24 +842,117 @@ function mapContent() {
         <span class="pct ${score==null?'':score<65?'weak':'good'}">${percentage(score)}</span>
       </button>`;
     }).join('')}</nav>
-    ${weakKey?`<button class="noteline" data-action="practice" data-key="${weakKey}" data-index="${unanswered(weakKey)}"><strong class="amber">薄弱点加练</strong><br>${topics[weakKey].title} · ${percentage(mastery(weakKey))} →</button>`:''}
+    ${weakKey?`<button class="noteline" data-action="practice" data-key="${weakKey}" data-index="${unanswered(weakKey)}"><strong class="amber">${unfinished(weakKey)?'继续订正':'薄弱点加练'}</strong><br>${topics[weakKey].title} · ${percentage(mastery(weakKey))} →</button>`:''}
     <div class="map-bottom">
       <button class="link" data-action="paper">${icon('paper',16)}体验样卷 · ${questionCount} 题</button>
       <button class="link" data-action="progress">${icon('graph',16)}掌握度怎么算？</button>
       <button class="link" data-action="home">${icon('pen',16)}修改学习目标</button>
     </div>`;
 }
+// The same formulas and intermediate steps go to the local Obsidian export.
+const guides={
+  seq:[
+    ['从哪一项开始数',[
+      'a₁ 是第一项，aₙ 是第 n 项。后项减前项永远得到同一个数 d，这个数叫公差，允许为负或 0。',
+      '从第 m 项到第 n 项，项号改变 n − m，所以 aₙ = aₘ + (n − m)d。反推公差用 d = (aₙ − aₘ)/(n − m)，要求 n ≠ m。',
+      '已知 a₄ = 17、a₉ = 7，5 段共改变 −10，故 d = −2。求 a₁ 就从第 4 项退 3 段，a₁ = 17 + (1 − 4) × (−2) = 23。'
+    ]],
+    ['等差求和 · 正写和倒写',[
+      '把同一个和 Sₙ 顺序写一行，再倒序写一行。第一列 a₁ + aₙ 和第二列 a₂ + aₙ₋₁ 相同，因为一边加 d，另一边恰好减 d。',
+      '两行相加共有 n 列，所以 2Sₙ = n(a₁ + aₙ)，即 Sₙ = n(a₁ + aₙ)/2 = na₁ + n(n − 1)d/2。',
+      '例如 3 + 7 + 11 + 15 + 19，首尾和 22，共 5 项，原和为 5 × 22 ÷ 2 = 55。若系数旁还有逐项变化的等比因子，转到「错位相减求和」。'
+    ]]
+  ],
+  ecc:[
+    ['先化标准式，再确定 a、b 和 c',[
+      '椭圆 x²/a² + y²/b² = 1（a > b > 0）中，长半轴 a 对应较大的分母。若两项位置互换，长轴方向跟着变。',
+      '椭圆最上端 (0,b) 到两个焦点等距，两段之和是 2a，所以每段都是 a。勾股定理给出 c² + b² = a²。',
+      '因此 e = √(1 − b²/a²)，0 < e < 1。若两轴相等，图形是圆，按圆锥曲线的统一约定 e = 0。',
+      '双曲线 x²/a² − y²/b² = 1（a,b > 0）中，实半轴 a 对应正项。若 y² 项为正，焦点在 y 轴上。此时也取正项的分母。',
+      '双曲线满足 c² = a² + b²，故 e = √(1 + b²/a²) > 1。对 x² 项为正的情形，渐近线斜率 k = ±b/a，还能得到 e = √(1 + k²)。'
+    ]],
+    ['例题 · 系数不是分母时',[
+      '已知 16x² + 25y² = 400。两边同除以 400，化为 x²/25 + y²/16 = 1。注意 400 ÷ 16 = 25，这个 25 才是 x² 下的分母。',
+      '确定 a = √25 = 5，b = √16 = 4。半焦距 c = √(25 − 16) = 3，所以 e = 3/5。',
+      '若加号改成减号，正项分母仍为 25，但 c = √(25 + 16) = √41，e = √41/5。先判断曲线再选关系式。'
+    ]],
+    ['反求方程 · 离心率只决定形状',[
+      '已知椭圆的 e = 3/5、焦距为 12，焦点在 y 轴。焦距 2c = 12，得 c = 6。',
+      '由 e = c/a 反推 a = 6 ÷ (3/5) = 10，再求 b² = a² − c² = 64。',
+      '长轴沿 y 轴，故方程是 x²/64 + y²/100 = 1。如果没有焦距等长度条件，只能确定两轴之比。'
+    ]],
+    ['为什么抛物线的 e 等于 1',[
+      '在 y² = 2px（p > 0）中，焦点为 (p/2,0)，准线为 x = −p/2。曲线上任意点 P 到焦点的距离与到准线的垂直距离相等。',
+      '统一定义下 e 为这两段距离之比，故抛物线的 e = 1。它没有椭圆那样的中心和半长轴，不能找一个 a 硬算 c/a。',
+      '例如 y² = 8x 给出 p = 4，焦点 (2,0)。点 P(2,4) 到焦点距离为 4，到直线 x = −2 也是 4。'
+    ]]
+  ],
+  sum:[
+    ['把 n 固定，先看两行为什么能消掉系数',[
+      '记 Sₙ = ∑ₖ₌₁ⁿ k·2ᵏ。∑ 表示从 k = 1 一直加到 k = n。前 3 项分别为 2、8、24。相邻项的倍数会变，所以整个数列并非等比。',
+      '第一行写 Sₙ = 1·2¹ + 2·2² + ⋯ + n·2ⁿ。',
+      '第二行写 2Sₙ = 1·2² + 2·2³ + ⋯ + n·2ⁿ⁺¹。乘 2 只让指数加 1，前面的 1、2、…、n 都原样保留。',
+      '计算 2Sₙ − Sₙ。从第 2 到第 n 列，2ᵏ 前面的系数是 (k − 1) − k = −1。例如 2³ 那列是 2 − 3 = −1（n ≥ 3）。',
+      '首列 2¹ 只在第一行，留下 −2。末列 2ⁿ⁺¹ 只在第二行，留下 n·2ⁿ⁺¹。因此 Sₙ = n·2ⁿ⁺¹ − (2¹ + 2² + ⋯ + 2ⁿ)。',
+      '括号内记为 G，2G − G 恰好消去中间项，得到 G = 2ⁿ⁺¹ − 2。代回得 Sₙ = (n − 1)·2ⁿ⁺¹ + 2。',
+      '取 n = 1 验首项，公式给出 2。再取 n = 3，公式给出 2 × 16 + 2 = 34，与 2 + 8 + 24 一致。'
+    ]],
+    ['公比换成 q，最后为什么还要除',[
+      '当 n 为正整数，Sₙ = ∑ₖ₌₁ⁿ k·qᵏ，按相同幂次计算 qSₙ − Sₙ，左边为 (q − 1)Sₙ，右边为 n·qⁿ⁺¹ − (q + q² + ⋯ + qⁿ)。',
+      '若 q ≠ 1，括号内等比和为 q(qⁿ − 1)/(q − 1)。先代入，再把整个右边除以 q − 1。',
+      '若 q = 1，原式直接变成 1 + 2 + ⋯ + n = n(n + 1)/2。此时不能除以 q − 1。',
+      '若指数从 0 开始，例如 ∑ₖ₌₁ⁿ k·2ᵏ⁻¹，每项都是原来的一半，和也减半，即 (n − 1)·2ⁿ + 1。'
+    ]],
+    ['求和方法怎么选',[
+      '差相同就配对。2 + 5 + 8 + 11 = (2 + 11) × 4/2 = 26。',
+      '倍数相同就用等比和。若首项为 a₁，公比 q ≠ 1，前 n 项和为 a₁(1 − qⁿ)/(1 − q)。q = 1 时是 na₁。',
+      '两类项相加就分组。∑ₖ₌₁ⁿ (k + 2ᵏ) = n(n + 1)/2 + 2ⁿ⁺¹ − 2。',
+      '能写成相邻项之差就裂项。1/[k(k + 1)] = 1/k − 1/(k + 1)。从 1 加到 n，中间项两两抵消，剩下 1 − 1/(n + 1)。',
+      '一次式乘等比项，可先拆再错位。例如 ∑ₖ₌₁ⁿ (2k + 1)·2ᵏ = 2Sₙ + (2ⁿ⁺¹ − 2)。'
+    ]]
+  ],
+  ellipse:[
+    ['距离和与轴长',[
+      '设两焦点为 (−c,0)、(c,0)，c > 0。若动点到两焦点的距离之和是 2a 且 2a > 2c，轨迹是椭圆。若两者相等，轨迹退化成焦点间线段。',
+      '焦点在 x 轴时，方程是 x²/a² + y²/b² = 1。焦点在 y 轴时，两个分母对调。用 b² = a² − c² 还原未知量。',
+      '例如 x²/16 + y²/25 = 1，焦点沿 y 轴，c = √(25 − 16) = 3，故两焦点是 (0,±3)，离心率 e = 3/5。'
+    ]]
+  ],
+  derivative:[
+    ['从括号里面拆起',[
+      '记 u = ax + b，外层是 y = uᵐ。m 为正整数时，先算 y 对 u 的导数 m·uᵐ⁻¹，再乘 u 对 x 的导数 a。',
+      '例如 h(x) = (5 − 2x)³。内层是 5 − 2x，求导要保留负号，得到 −2。',
+      '组合得 h′(x) = 3(5 − 2x)² × (−2)。代入 x = 2 得 h′(2) = −6。'
+    ]]
+  ],
+  mono:[
+    ['从一对变量推广到整个区间',[
+      '在区间内任取 x₁ < x₂。若始终有 f(x₁) > f(x₂)，就称 f 在该区间严格递减。若始终有 f(x₁) < f(x₂)，则严格递增。',
+      '例如 f(x) = (x − 3)² − 1。在 x ≤ 3 时，越向右到 3 的距离越小，函数值越小。在 x ≥ 3 时恰好相反。',
+      '比较对称轴两侧的值时，直接比较 |x − 3|。例如 f(1) = f(5)，两点距离对称轴都为 2。'
+    ]]
+  ]
+};
+function guidePanels(key){
+  return `<section class="guide-panels"><div class="row"><h2 class="card-title">${icon('book')}公式与解法</h2><small>${guides[key].length} 个讲解</small></div>
+    ${guides[key].map(([title,lines],i)=>`<details ${i===0?'open':''}><summary>${esc(title)} ${icon('down',16)}</summary>
+      <ol>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ol></details>`).join('')}
+    <button class="button soft" data-action="practice">用一道题检查理解 ${icon('arrow')}</button>
+  </section>`;
+}
 function lesson() {
   const t=topic(), next=unanswered();
   return `<div class="card-title">${icon('light',20)}先理解一下</div>
-    <p class="lead">${t.summary}</p>
-    <div class="formula">${t.formula}</div>
+    <p class="lead">${esc(t.summary)}</p>
+    <div class="formula">${esc(t.formula)}</div>
     ${lab(t)}
     <div class="tip">${icon('focus')}<span>${t.tip}</span></div>
+    ${state.key==='ellipse'?`<button type="button" data-action="topic" data-key="ecc" class="link spacer">比较三种圆锥曲线的离心率 ${icon('arrow')}</button>`:''}
     <div class="row btn-row">
       <button type="button" class="link" data-action="notes">${icon('notes')}写下我的理解</button>
       <button class="button primary big" data-action="practice" data-index="${next}">${needsWork(state.key,next)?'订正错题':'练一练'} ${icon('arrow')}</button>
-    </div>`;
+    </div>
+    ${guidePanels(state.key)}`;
 }
 function workspace() {
   const t=topic(), score=mastery(), lessons={learn:lesson,practice:practice,review:review,notes:notes};
@@ -815,7 +1013,8 @@ function navigate(target,key=state.key,i=unanswered(key),feedback=null,replace=f
   closeModal();
   state.key=key;
   index=i;
-  result=feedback;
+  const olderResult=needsWork(key,i)&&feedback!==recent(key,i);
+  result=target==='practice'?pendingCheck(key,i)??(olderResult?null:feedback):feedback;
   view=target;
   if(view==='home'){goal=state.goal;grade=state.grade;}
   header();
@@ -834,7 +1033,7 @@ function paper() {
       return `<button class="paper-line" data-action="practice" data-key="${key}" data-index="${i}">
         <span><strong>${q.name}</strong><span class="group"><span class="pill">${topics[key].title}</span>
         <small>${q.tag||topics[key].tag} · ${q.options?'选择题':'填空题'}</small></span></span>
-        <span class="inline">${a?`<small class="${a.correct?'accent':'amber'}">${a.correct?'已答对':'待订正'}</small>`:icon('arrow')}</span>
+        <span class="inline">${a?`<small class="${a.correct?'accent':'amber'}">${a.correct?'已答对':locked(a)?checkName(a):'待订正'}</small>`:icon('arrow')}</span>
       </button>`;
     }).join('')).join('')}</div>
     <div class="tip">${icon('info')}<span>导入自己的试卷，请在 DeepTutor 源码版「我的试卷」中添加带文字层的 PDF。本地拆题与知识点分类无需大模型 API。</span></div>`);
@@ -844,8 +1043,8 @@ function progress(){
     <div class="nudge"><strong>从一半把握开始</strong>
       <p>初始估计为 50%，相当于有 2 次历史记录。新作答答对计 100%，答错计 0%，与历史估计加权平均并取整。历史权重随作答次数增长，最高为 5。</p>
     </div>
-    <p>第一次答错会降到 33%，接着答对变式题会升到 50%。低于 65% 时优先推荐巩固，错题要单独订正。</p>
-    <p>离线版按最终答案更新，仅用预设规则比对典型步骤。无法识别的答案不计分。这是练习参考值，不能代表真实考试成绩。</p>
+    <p>例如，首题答错会降到 33%。改对其中一步不加分。独立换题的关键步和结果都正确后升到 50%，再独立订正原题升到 60%。低于 65% 时优先推荐巩固。</p>
+    <p>同一道题的首次作答、换题通过、原题订正各计一次。看提示、补讲、未通过的换题、重复练习都不加分。离线版只识别预设步骤。结果与过程冲突或无法解析时，暂不计分。此数值只作练习参考。</p>
     <button class="button primary" data-action="close">明白了</button>`);
 }
 function values() {
@@ -909,7 +1108,7 @@ function ellipseChart(t,c) {
     +label(f1[0]-(vertical?33:15),f1[1]+(vertical?7:22),'F₁')
     +label(f2[0]+(vertical?33:15),f2[1]+(vertical?7:22),'F₂')
     +point(x,y,orange,7)+label(pxLabel,y+(y<23?13:-7),'P','#b74e16',18);
-  return [svg,[`a = 5　b ≈ ${fmt(b)}`,`|PF₁| + |PF₂| ≈ ${fmt(d1)} + ${fmt(10-d1)} = 10`,`长轴沿 ${vertical?'y':'x'} 轴`]];
+  return [svg,[`a = 5　b ≈ ${fmt(b)}`,`e = ${fmt(c)}/5 = ${fmt(c/5)}`,`|PF₁| + |PF₂| ≈ ${fmt(d1)} + ${fmt(10-d1)} = 10`,`长轴沿 ${vertical?'y':'x'} 轴`]];
 }
 function curveChart(x,derivative) {
   const max=derivative?1.1:6;
@@ -938,9 +1137,57 @@ function curveChart(x,derivative) {
     :[`f(${fmt(x)}) = ${fmt(f(x))}`,x===3?'最低点，函数值为 −1':x<3?'左侧 · 严格递减':'右侧 · 严格递增'];
   return [svg,read];
 }
+function eccentricityChart(b){
+  const a=5,ce=Math.sqrt(a*a-b*b),ch=Math.hypot(a,b),scale=13;
+  let svg='';
+  for(const x of [120,360]){
+    const ellipse=x===120;
+    const c=ellipse?ce:ch;
+    svg+=path(`M${x-113} 90h226 M${x} 25v131`,shade,1.2)
+      +label(x,19,ellipse?'椭圆   c² = 25 − b²':'双曲线   c² = 25 + b²',ink,16);
+    if(ellipse)svg+=`<ellipse cx="${x}" cy="90" rx="${scale*a}" ry="${scale*b}" fill="#13735e0a" stroke="${green}" stroke-width="2.5"/>`;
+    for(const sign of [-1,1]){
+      if(!ellipse){
+        const max=Math.min(1.65,Math.hypot(1,64/(scale*b)));
+        const u=Math.acosh(max);
+        const curve=Array.from({length:81},(_,i)=>{
+          const t=(i/40-1)*u;
+          return (i?'L':'M')+(x+sign*scale*a*Math.cosh(t))+' '+(90+scale*b*Math.sinh(t));
+        }).join('');
+        svg+=path(curve,green,2.5);
+      }
+      svg+=path(`M${x+sign*scale*a} 81v18`,green,4)
+        +point(x+sign*scale*c,90,orange,5);
+    }
+    svg+=label(x,175,`c ≈ ${fmt(c)}     e ≈ ${fmt(c/a,3)}`,ink,17);
+  }
+  return [svg,[`椭圆 e ≈ ${fmt(ce/5,3)}`,`双曲线 e ≈ ${fmt(ch/5,3)}`,`b/a = ${fmt(b/5)}`]];
+}
+const sup=n=>String(n).replace(/[0-9]/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]);
+const sub=n=>String(n).replace(/[0-9]/g,d=>'₀₁₂₃₄₅₆₇₈₉'[Number(d)]);
+function shiftedChart(n) {
+  const step=372/(n+1);
+  const titles=['幂次',`S${sub(n)}`,`2S${sub(n)}`,`2S${sub(n)} − S${sub(n)}`];
+  let svg=titles.map((s,i)=>label(81,25+i*44,s,i===3?green:ink,17,'end')).join('');
+  svg+=path('M11 132H469',shade,1.5);
+  for(let k=1;k<=n+1;k++){
+    const x=92+(k-.5)*step;
+    const first=k===1, last=k===n+1;
+    const color=first||last?'#a44718':green;
+    svg+=`<rect x="${x-step/2+2}" y="1" width="${step-4}" height="174" rx="7" fill="${first||last?'#ffe6d3':'#ffffffb8'}"/>`;
+    svg+=label(x,25,'2'+sup(k),color,19)
+      +label(x,69,last?'—':k,last?shade:ink,19)
+      +label(x,113,first?'—':k-1,first?shade:ink,19)
+      +label(x,157,last?'+'+n:'−1',color,20);
+  }
+  const tail=n*2**(n+1),geom=2**(n+1)-2;
+  return [svg,[`末列 ${n}·2${sup(n+1)} = ${tail}`,`减去前 ${n} 列的幂之和 ${geom}`,`S${sub(n)} = ${tail} − ${geom} = ${tail-geom}`]];
+}
 function drawLab() {
   const [v,u]=values();
-  const [content,metrics]=state.key==='seq'?seriesChart(v,u):state.key==='ellipse'?ellipseChart(v,u):curveChart(v,state.key==='derivative');
+  const charts={seq:seriesChart,ellipse:ellipseChart,ecc:eccentricityChart,sum:shiftedChart,
+    derivative:x=>curveChart(x,true),mono:x=>curveChart(x,false)};
+  const [content,metrics]=charts[state.key](v,u);
   $('graph').innerHTML=content;
   $('graph').setAttribute('aria-label',topic().lab+'。'+metrics.join('，'));
   $('readout').innerHTML=metrics.map(m=>`<span>${m}</span>`).join('');
@@ -972,7 +1219,7 @@ function togglePlay() {
   timer=setInterval(()=>{
     const next=values()[0]+jump;
     adjust(0,next>max+1e-8?min:next);
-  },state.key==='seq'?720:state.key==='mono'?95:54);
+  },state.key==='seq'||state.key==='sum'?900:state.key==='mono'||state.key==='ecc'?100:54);
 }
 function dragTo(event,graph) {
   const box=graph.getBoundingClientRect();
@@ -984,7 +1231,10 @@ function dragTo(event,graph) {
     const y=(event.clientY-box.top)*180/box.height;
     value=(Math.atan2((90-y)/ry,(x-240)/rx)*180/Math.PI+360)%360;
   }else if(state.key==='seq')value=1+(x-30)/60;
-  else value=(x-36)/403*topic().controls[0][2];
+  else {
+    const [,min,max]=topic().controls[0];
+    value=min+(x-36)/403*(max-min);
+  }
   adjust(0,value);
 }
 document.addEventListener('pointerdown',event=>{
@@ -1010,7 +1260,7 @@ function practice() {
     <div class="row"><div class="group"><span class="pill">${q.options?'单选题':'填空题'} · ${index+1} / ${topic().questions.length}</span><small>${q.tag||topic().tag}</small>
       ${needsWork()?'<span class="pill warn">待订正</span>':''}</div>
       <button type="button" class="link" data-action="paper">${icon('paper',15)}换一题</button></div>
-    ${q.bus?`<p class="bus-mark spacer">${icon('bus')}公交发车 · 提交后解锁双时间轴</p>`:''}
+    ${q.bus?`<p class="bus-mark spacer">${icon('bus')}公交发车 · 答对原题后查看双时间轴</p>`:''}
     <h2 class="problem">${q.text}</h2>
     ${q.options?`<fieldset class="choices ${state.key!=='seq'?'coords':''}"><legend class="visually-hidden">请选择一项</legend>
       ${q.options.map((option,i)=>`<label><input type="radio" name="choice" value="${letters[i]}" ${choice===letters[i]?'checked':''}><b>${letters[i]}</b><span>${option}</span></label>`).join('')}</fieldset>`:''}
@@ -1028,6 +1278,22 @@ function practice() {
 }
 const normalized=text=>text.normalize('NFKC').replace(/[−–—]/g,'-').replace(/[×·]/g,'*').trim();
 const lineOfAnswer=work=>normalized(work).split(/\r?\n/).at(-1).trim();
+// Compare exact decimal and fraction input. No expressions are evaluated.
+function rational(text){
+  const token=normalized(String(text));
+  if(token.length>40)return null;
+  const m=token.match(/^([+-]?)(\d+(?:\.\d+)?|\.\d+)(?:\s*\/\s*([+-]?)(\d+(?:\.\d+)?|\.\d+))?$/);
+  if(!m)return null;
+  const places=s=>s.includes('.')?s.length-s.indexOf('.')-1:0;
+  const a=m[2],b=m[4]||'1';
+  const n=BigInt(a.replace('.',''))*10n**BigInt(places(b))*(m[1]==='-'?-1n:1n)*(m[3]==='-'?-1n:1n);
+  const d=BigInt(b.replace('.',''))*10n**BigInt(places(a));
+  return d!==0n?{n,d}:null;
+}
+function numberMatches(input,key){
+  const a=rational(input),b=rational(key);
+  return !!(a&&b&&a.n*b.d===b.n*a.d);
+}
 function extract(q,work) {
   let token=lineOfAnswer(work).replace(/[。.]$/,'').trim().replace(/^(?:最终)?(?:答案|答|结果|故选|选择|选)\s*(?:是|为|[:=])?\s*/,'').toUpperCase();
   if(q.options&&/^[A-D]$/.test(token)) {
@@ -1040,13 +1306,15 @@ function extract(q,work) {
     if(/^(?:16\s*\+|[at]9\s*=)/i.test(token)&&token.includes('='))token=token.split('=').at(-1).trim();
     if(!/^[+-]?\d+$/.test(token))return null;
   }
-  if (/^(?:[a-zA-Z]\d+|[fg]['′]\(1\)|[mb])\s*=/.test(token.toLowerCase()))token=token.split('=').at(-1).trim();
+  if (/^(?:[a-zA-Z]\d+|[fg]['′]\(1\)|[mbets])\s*=/.test(token.toLowerCase()))token=token.split('=').at(-1).trim();
   if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:\s*\/\s*[+-]?\d+(?:\.\d+)?)?$/.test(token))return null;
-  const [n,d=1]=token.split('/').map(Number), value=n/d;
-  if(!Number.isFinite(value)||d===0||Math.abs(value)>1e12)return null;
-  const position=q.options?.indexOf(String(value))??-1;
+  if(!rational(token))return null;
+  const position=q.options?.findIndex(v=>numberMatches(token,v))??-1;
   if(position>=0)return {value:letters[position],choice:letters[position],label:letters[position]+' · '+q.options[position]};
-  return {value:String(value),label:token};
+  return {value:token,label:token};
+}
+function matches(q,parsed,expected=q.key){
+  return q.options?parsed.value===expected:numberMatches(parsed.value,expected);
 }
 function setWork(value) {
   workDrafts[qid()]=value;
@@ -1069,6 +1337,10 @@ const errorPatterns={
   'seq-2':/9-1=8|16\+(?:8|\(9-1\))\*7|16\+7\*(?:8|\(9-1\))/,
   'ellipse-0':/焦点在x轴|焦点沿x轴|长轴沿x轴|焦点为\([±+-]?4,0\)/,
   'ellipse-1':/b=a-c|b=13-5/,
+  'ecc-0':/e=(?:2c|8)\/(?:a|5)/,
+  'ecc-1':/e=(?:b\/a|4\/3)/,
+  'sum-0':/4\*25-[(]22\+23\+24[)]|4\*32-[(]4\+8\+16[)]/,
+  'sum-1':/^(?:所以)?t=204$/,
   'derivative-0':/^f[′']\(x\)=4\(3x-1\)\^?3$|^f[′']\(1\)=4\*2\^?3=32$/,
   'derivative-1':/^g[′']\(x\)=3\(2x\+1\)\^?2$|^g[′']\(1\)=3\*3\^?2=27$/,
   'mono-0':/f\(3\)>f\(0\)>f\(-2\)/,
@@ -1080,14 +1352,269 @@ function explain(q,work,parsed) {
   const sampleSteps=simplify(q.sample.split('\n').slice(0,-1).join('\n'));
   const sameSteps=steps===sampleSteps;
   const evidence=work.split(/\r?\n/).find(line=>errorPatterns[qid()].test(normalized(line).toLowerCase().replace(/[\s。]/g,'')));
-  const correct=parsed.value===q.key;
-  if(correct) {
-    if(sameSteps||evidence)return {title:'答案正确，过程还要核对',detail:'最后的答案正确，部分步骤与典型错解相似。如果这是你已经排除的做法，可以跳过这条提醒。'+q.detail,correct,evidence};
-    return {title:needsWork()?'已订正，答案正确':'答案正确',detail:'已核对最终答案。请对照下面的关键步骤，检查自己的推理。',correct};
+  const correct=matches(q,parsed);
+  if(correct&&(sameSteps||evidence))return {
+    title:'结果正确，过程还要核对',detail:'你写过一行常见错解。如果已经排除了它，请独立完成下面的验证。暂不计分。',correct:false,conflict:true,evidence
+  };
+  if(correct)return {title:needsWork()?'已订正，答案正确':'答案正确',detail:'已核对最终答案。请对照下面的关键步骤，检查自己的推理。',correct};
+  if(sameSteps||evidence)return {title:q.error,detail:q.cue,correct:false,evidence};
+  if(matches(q,parsed,extract(q,q.sample).value))return {title:'可能的错因 · '+q.error,detail:'只凭结果无法断定错因。先用这一步检查。',correct:false};
+  return {title:'答案有偏差，再看关键一步',detail:'离线规则无法确定具体错因。'+q.cue,correct:false};
+}
+// Every method has a missing step and a fresh independent question.
+// A different parameter is used after a worked explanation or a later run.
+function seatTask(round) {
+  const from=4+round,steps=7+round,to=from+steps,base=18+round*2,diff=3+round%3;
+  return {
+    text:`剧场座位按排等量增加。第 ${from} 排有 ${base} 个座位，每往后一排多 ${diff} 个。求第 ${to} 排的座位数。`,
+    fields:[[`从第 ${from} 排到第 ${to} 排有几段间隔`,steps],['目标排有几个座位',base+steps*diff]],
+    steps:[`起点是第 ${from} 排，座位数已经有 ${base} 个。往后一排，才第一次增加。`,
+      `间隔数 = 目标排号 − 起点排号 = ${to} − ${from} = ${steps}。`,
+      `每段增加 ${diff} 个，所以目标排有 ${base} + ${steps} × ${diff} = ${base+steps*diff} 个座位。`]
+  };
+}
+function descendingTask(round){
+  const from=5+round,steps=4+round,to=from+steps,d=2+round%3,base=12+steps*d+round;
+  return {
+    text:`一台仪器的读数每分钟等量下降。第 ${from} 分钟末为 ${base}，第 ${from+3} 分钟末为 ${base-3*d}。第 ${to} 分钟末的读数是多少？`,
+    fields:[[`从第 ${from+3} 分钟末再走几分钟`,steps-3],['目标读数',base-steps*d]],
+    steps:[`先求每分钟的变化量，(${base-3*d} − ${base}) ÷ 3 = −${d}。`,
+      `从第二个已知时刻数到目标时刻，有 ${to} − ${from+3} = ${steps-3} 个间隔。`,
+      `读数为 ${base-3*d} − ${steps-3} × ${d} = ${base-steps*d}。`]
+  };
+}
+function postTask(round){
+  const from=2+round,steps=5+round,to=from+steps,base=13+round,diff=4+round%3;
+  return {
+    text:`步道标牌等距排列。第 ${from} 块离入口 ${base} 米，第 ${from+2} 块离入口 ${base+2*diff} 米，编号沿远离入口的方向递增。第 ${to} 块离入口多少米？`,
+    fields:[[`从第 ${from} 块走到第 ${to} 块要经过几段`,steps],['目标距离（米）',base+steps*diff]],
+    steps:[`从第 ${from} 块到第 ${from+2} 块跨 2 段，每段 (${base+2*diff} − ${base}) ÷ 2 = ${diff} 米。`,
+      `${base} 米对应第 ${from} 块，故从这里算 ${to} − ${from} = ${steps} 段。`,
+      `最后加上起点已有的距离，${base} + ${steps} × ${diff} = ${base+steps*diff} 米。`]
+  };
+}
+function axisTask(r){
+  const n=r+3,a=n*n+1,b=n*n-1,c=2*n,y=r%2===1;
+  const xden=y?b*b:a*a,yden=y?a*a:b*b,axis=y?'y':'x';
+  return {
+    text:`把 ${yden}x² + ${xden}y² = ${xden*yden} 化为椭圆标准式，判断焦点所在的轴并求焦距。`,
+    fields:[['焦点在哪条轴上（填 x 或 y）',axis],['两焦点间的距离',2*c]],
+    steps:[`两边同除以 ${xden*yden}，得 x²/${xden} + y²/${yden} = 1。`,
+      `较大的分母 ${a*a} 在 ${axis}² 下，焦点在 ${axis} 轴。注意原来的系数和化简后的分母对应关系。`,
+      `半焦距 c = √(${a*a} − ${b*b}) = ${c}，两焦点相距 2c = ${2*c}。`]
+  };
+}
+function lengthTask(r){
+  const n=3+r,a=n*n+1,c=2*n,b=n*n-1;
+  return {
+    text:`一面镜子的边框是椭圆，长轴长 ${2*a} 厘米，焦距 ${2*c} 厘米。求短轴全长。`,
+    fields:[['短半轴的平方 b²',b*b],['短轴全长（厘米）',2*b]],
+    steps:[`长轴和焦距都是全长。折半得 a = ${a}、c = ${c}。`,
+      `椭圆满足 b² = a² − c² = ${a*a} − ${c*c} = ${b*b}。`,
+      `开方取正数得 b = ${b}，短轴全长为 2b = ${2*b} 厘米。`]
+  };
+}
+function ellipseRatioTask(r){
+  const a=13+3*r,c=5+2*r;
+  return {
+    text:`椭圆形跑道的长轴长 ${2*a} 米，两个焦点相距 ${2*c} 米。求这条椭圆的离心率。`,
+    fields:[['中心到一个焦点的距离（米）',c],['离心率 e（填精确分数）',`${c}/${a}`]],
+    steps:[`两个焦点关于中心对称，所以中心到一个焦点的距离 c = ${2*c} ÷ 2 = ${c}。`,
+      `长轴长是 2a，折半得 a = ${a}。`,
+      `e = c/a = ${c}/${a}。若直接用全长，${2*c}/${2*a} 的结果相同。`]
+  };
+}
+function hyperRatioTask(r){
+  const n=4+r,a=n*n-1,b=2*n,c=n*n+1;
+  return {
+    text:`双曲线以原点为中心，实轴长 ${2*a}、虚轴长 ${2*b}，焦点在 x 轴上。求离心率。`,
+    fields:[['半焦距 c',c],['离心率 e（填精确分数）',`${c}/${a}`]],
+    steps:[`全长折半，a = ${a}，b = ${b}。`,
+      `双曲线做和，c = √(${a*a} + ${b*b}) = √${c*c} = ${c}。`,
+      `e = c/a = ${c}/${a} > 1。b 只参与求 c，不能直接作分子。`]
+  };
+}
+function shiftTask(r,first){
+  const q=(first?3:4)+r%3,n=first?4:3;
+  const terms=Array.from({length:n},(_,i)=>`${r+i+1}·${q}${sup(i+1)}`);
+  const edge=-(r+1)*q,tail=(n+r)*q**(n+1);
+  const mids=Array.from({length:n-1},(_,i)=>q**(2+i));
+  const difference=tail+edge-mids.reduce((a,b)=>a+b,0);
+  return {
+    text:`设 U = ${terms.join(' + ')}。用 ${q}U − U 错位相减，求 U。`,
+    fields:[first?[`相减后 ${q}¹ 那列的值（含正负号）`,edge]:[`左侧 ${q}U − U 合并后是几倍 U`,q-1],['原和 U 的值',difference/(q-1)]],
+    steps:[`原式乘 ${q} 后，最小幂次提高一格，故首列为 0 − ${r+1} × ${q} = ${fmt(edge)}。`,
+      `中间每列系数都是 −1，末列独有 ${n+r}·${q}${sup(n+1)} = ${tail}。相减得 ${tail} − ${-edge} − ${mids.join(' − ')} = ${difference}。`,
+      `左边 ${q}U − U = ${q-1}U，因此 U = ${difference} ÷ ${q-1} = ${difference/(q-1)}。`]
+  };
+}
+function chainTask(r,negative){
+  const k=(negative?-1:1)*((negative?2:4)+r),x=r%2+1,p=negative?4:3;
+  const u=3-k*x,inner=`${fmt(k)}t ${u<0?'−':'+'} ${Math.abs(u)}`,outer=p*3**(p-1);
+  return {
+    text:`某量随时间 t 变化，表达式为 H(t) = (${inner})${sup(p)}。求 t = ${x} 时的瞬时变化率。`,
+    fields:[['内层函数的导数',k],[`H′(${x})`,outer*k]],
+    steps:[`内层为 ${inner}，一次项系数是 ${fmt(k)}，常数项求导得 0。`,
+      `t = ${x} 时，内层的值是 3。外层导数为 ${p} × 3${sup(p-1)} = ${outer}。`,
+      `必须把两层的变化率相乘，${outer} × (${fmt(k)}) = ${fmt(outer*k)}。`]
+  };
+}
+function reverseTask(r){
+  const a=1+r,b=4+2*r,c=b+3,swap=r%2===0;
+  return {
+    text:`仓库每小时结束时的剩余量 R(t) 严格递减。比较 t = ${a}、${b}、${c} 三个时刻。`,
+    fields:[[`R(${swap?b:a}) □ R(${swap?a:b})（填 > 或 <）`,swap?'<':'>'],['剩余量最少时 t 的值',c]],
+    steps:[`按时刻从早到晚排成 ${a} < ${b} < ${c}。`,
+      `严格递减意味着时间越晚，剩余量越少，因而 R(${a}) > R(${b}) > R(${c})。`,
+      `最小函数值出现在最大的自变量 t = ${c} 处。`]
+  };
+}
+function endpointTask(r){
+  const h=5+r,left=2+r;
+  return {
+    text:`函数 g(x) = (x − ${h})² + 3 在 [t − ${left}, t + 1] 上严格递增。求 t 的最小值。`,
+    fields:[['限制区间的哪个端点（填左或右）','左'],['t 的最小值',h+left]],
+    steps:[`开口向上，顶点横坐标为 ${h}，递增区间为 [${h}, +∞)。`,
+      `整个区间都要落在顶点右边或从顶点开始，最小的横坐标是左端点 t − ${left}。`,
+      `t − ${left} ≥ ${h}，解得 t ≥ ${h+left}。等号可以取到。`]
+  };
+}
+// Keep the solution hidden until the learner has repaired one specific step
+// and solved a new example without hints. Hints below use different data.
+const methods={
+  'seq-0':{
+    name:'项号差与间隔数',field:['从第 1 项走到第 6 项，要加几次公差',5],
+    hint:'把第 1 项单独圈起来。还没走到第 2 项时，你加过公差吗？',
+    demo:'把 1、2、3、4 写成一排，在相邻的数之间画箭头。4 个数只有 3 支箭头。现在给第 5 项、第 6 项也画上箭头。',
+    scaffold:'先写 1 → 2 → 3 → 4 → 5 → 6。在每支箭头上写一个 +3。只数箭头，填 6 − 1 = □。',
+    next:seatTask
+  },
+  'seq-1':{
+    name:'从非首项向后推',field:['已知 a₈，要再加几次公差才能到 a₁₀',2],
+    hint:'已经知道第 8 项，不必从第 1 项开始数。',
+    demo:'从第 4 项到第 7 项，经过 4 → 5 → 6 → 7，一共走了 3 段。试着把起点换成第 8 项。',
+    scaffold:'把 a₈ 的位置标成起点 0，a₉ 的位置是 1。按同一规则，填 a₁₀ = a₈ + (10 − 8)d = a₈ + □d。',
+    next:descendingTask
+  },
+  'seq-2':{
+    name:'用已知班次作起点',field:['从 6:16 对应的第 3 班出发，到第 9 班要加几段发车间隔',6],
+    hint:'画一条线，把 6:16 写到第 3 班刻度下。要从这个刻度开始走。',
+    demo:'第 3 班到第 7 班经过 3 → 4 → 5 → 6 → 7，一共 4 段。还要走到第 9 班，请自己把剩下的箭头补全。',
+    scaffold:'起点并非第 1 班。写出 3 → 4 → 5 → 6 → 7 → 8 → 9，数箭头，填 9 − 3 = □。此处只填次数，先不要乘发车间隔。',
+    next:postTask
+  },
+  'ellipse-0':{
+    name:'从标准式判断焦点方向',field:['x²/9 + y²/25 = 1 的焦点在哪条坐标轴上（填 x 或 y）','y'],
+    hint:'先确认右边为 1，再看较大的分母对应哪个变量。',
+    demo:'在 x²/16 + y²/4 = 1 中，令 y = 0 得 x = ±4，令 x = 0 得 y = ±2。较长的轴经过两个焦点。用相同方法比较原题的两条轴。',
+    scaffold:'令 y = 0，解 x² = 9，左右到中心的距离是 3。令 x = 0，解 y² = 25，上下到中心的距离是 5。长的那一条才是焦点所在的轴。',
+    next:axisTask
+  },
+  'ellipse-1':{
+    name:'椭圆的直角三角形',field:['已知 a = 13、c = 5，先填 b² 的数值',144],
+    hint:'把短轴端点、中心、一个焦点连成直角三角形。最长的边是什么？',
+    demo:'例如 a = 5、c = 3。勾股定理给出 b² + 3² = 5²，所以 b² = 25 − 9 = 16。先平方再作差。',
+    scaffold:'由 b² + c² = a²，先写 b² + 5² = 13²，再移项得到 b² = 169 − 25 = □。这里只填平方，暂时不要开方。',
+    next:lengthTask
+  },
+  'ecc-0':{
+    name:'辨认半焦距',field:['两焦点相距 8，若写 e = □/5，分子应填多少',4],
+    hint:'把线段 F₁F₂ 的中点标为 O。只计算 O 到 F₁ 的距离。',
+    demo:'若两焦点相距 12，中心把这段长度平分，故 c = 12 ÷ 2 = 6。现在对题中的焦距做同样的处理。',
+    scaffold:'从一个焦点走到另一个要经过中心，共走了两个 c。因此 2c = 8，分子 c = 8 ÷ 2 = □。',
+    next:ellipseRatioTask
+  },
+  'ecc-1':{
+    name:'双曲线的半焦距',field:['双曲线 y²/9 − x²/16 = 1 的 c 是多少',5],
+    hint:'找实半轴和虚半轴的平方，再想想焦点应该在顶点内侧还是外侧。',
+    demo:'若双曲线 a = 5、b = 12，则 c² = 25 + 144 = 169，开方取正值得 c = 13。请先算原题的平方和。',
+    scaffold:'正项下是 a² = 9，另一项的分母给出 b² = 16。双曲线满足 c² = 9 + 16 = 25，只取正的平方根。',
+    next:hyperRatioTask
+  },
+  'sum-0':{
+    name:'错位后的首列',field:['计算 2S₄ − S₄ 时，2¹ 这一列相减后的值是多少（连符号一起填）',-2],
+    hint:'在纸上把 2S₄ 写在上面，S₄ 写在下面。第一列缺少的一项按 0 处理。',
+    demo:'例如 V = 3·2¹ + 4·2²，2V 从 2² 开始。算 2V − V 时，首列得到 0 − 3·2¹ = −6。请看原题首列的系数。',
+    scaffold:'2S₄ 最小的幂次是 2²，所以 2¹ 列先放 0。S₄ 最左端是 1·2¹。上行减下行，算 0 − 1 × 2 = □。',
+    next:r=>shiftTask(r,true)
+  },
+  'sum-1':{
+    name:'相减后还原一份原和',field:['合并同类项，3T − T 等于几倍 T',2],
+    hint:'把单独的 T 写成 1 × T，再比较两行的倍数。',
+    demo:'例如 5V − V = (5 − 1)V = 4V。如果相减得到 40，那么 V = 40/4 = 10。',
+    scaffold:'在 T 前补上省略的系数 1。3T − T = (3 − 1)T = □T，先填这个系数，暂时不用算 T。',
+    next:r=>shiftTask(r,false)
+  },
+  'derivative-0':{
+    name:'链式法则的内层因子',field:['若 u = 3x − 1，在 4u³ 后还应乘上几',3],
+    hint:'4u³ 是相对于 u 的变化率，u 相对于 x 的变化率是多少？',
+    demo:'例如 y = (5x + 2)²。先算 2(5x + 2)，再乘内层导数 5。常数项 2 的导数是 0。',
+    scaffold:'一次式 u = 3x − 1。把 x 换成 x + 1，算 [3(x + 1) − 1] − (3x − 1)。x 每增加 1，u 的改变量就是这个常数导数。',
+    next:r=>chainTask(r,false)
+  },
+  'derivative-1':{
+    name:'一次式的导数',field:['g(x) = (2x + 1)³ 的内层导数是多少',2],
+    hint:'先只看括号中的一次式。若 x 增加 1，括号里的数会增加多少？',
+    demo:'例如内层 v = −5x + 3，每当 x 增加 1，v 就变化 −5，所以 v′ = −5。把实数系数换成题中的系数。',
+    scaffold:'设 u(x) = 2x + 1，计算 u(1) − u(0) = 3 − 1 = □。一次函数每向右走 1，纵坐标的改变量就是它的导数。',
+    next:r=>chainTask(r,true)
+  },
+  'mono-0':{
+    name:'递减时的函数值排序',field:['f 严格递减，f(3) □ f(0) 之间填哪个符号（填 < 或 >）','<'],
+    hint:'从 0 向右走到 3。如果函数严格递减，图上的高度会怎样变化？',
+    demo:'用 g(x) = −x 试算。g(2) = −2，g(1) = −1。较大自变量对应较小的函数值。',
+    scaffold:'先看 3 和 0，再在纸上画一条从左上到右下的直线。沿线从 x = 0 移到 x = 3 后，新的高度与原先的高度怎样比较？',
+    next:reverseTask
+  },
+  'mono-1':{
+    name:'让整个区间落在递增段',field:['区间 [m, m + 2] 必须从 x = 3 或更右边开始，要检查哪一端（填左或右）','左'],
+    hint:'想一想，若 m = 2，则区间 [2,4] 横跨最低点，整段会一直上升吗？',
+    demo:'例如区间 [u, u + 1] 要完全落在 [0,+∞) 内，就要让最小的横坐标 u ≥ 0。先找出原题区间内最小的横坐标。',
+    scaffold:'区间里最小的横坐标是 m，最大的横坐标是 m + 2。若最小值已经 ≥ 3，区间内其余值也都 ≥ 3。请填 m 是哪一个端点。',
+    next:endpointTask
   }
-  if(sameSteps||evidence&&extract(q,q.sample).value===parsed.value)return {title:q.error,detail:q.detail,correct,evidence};
-  if(extract(q,q.sample).value===parsed.value)return {title:'可能的错因 · '+q.error,detail:'你的答案与典型错解相同，请检查这一步。'+q.detail,correct};
-  return {title:'答案有偏差，再看关键一步',detail:'离线规则无法确定具体错因。'+q.cue,correct};
+};
+function fieldValue(raw,key){
+  const value=normalized(raw).toLowerCase();
+  if(typeof key==='number'||String(key).includes('/')){
+    if(!rational(value))return null;
+    return numberMatches(value,key);
+  }
+  const token=value.replace(/\s+/g,'').replace(/^([xy])轴$/,'$1').replace(/^([左右])端点?$/,'$1')
+    .replace(/^小于$/,'<').replace(/^大于$/,'>');
+  const options=key==='左'||key==='右'?['左','右']:key==='x'||key==='y'?['x','y']:['<','>'];
+  return options.includes(token)?token===key:null;
+}
+function freshPath(){
+  return {repairs:[],trials:[],drafts:[],stage:'repair'};
+}
+const locked=a=>!!a?.path&&a.path.stage!=='passed';
+const pendingCheck=(key=state.key,i=index)=>{
+  const a=recent(key,i);
+  return locked(a)?a:null;
+};
+const passed=a=>a?.path?.stage==='passed';
+function nextVariant(key,i){
+  return attemptsFor(key).reduce((count,a)=>count+(a.index===i?(a.path?.trials?.length||0):0),0);
+}
+function checkName(a){
+  const phase=a.path.stage;
+  if(phase==='repair')return '待补错步';
+  if(phase==='transfer')return '待独立换题';
+  if(phase==='reteach')return '已补讲，待再测';
+  return a.path.trials.length>1?'补讲后通过':'换题通过';
+}
+function mark(i,kind,success){
+  const key=state.key;
+  const progress=state.ratings[key]??={value:null,seen:[]};
+  const before=progress.value,slot=i+'/'+kind;
+  if(!kind||progress.seen.includes(slot))return {before,after:before,counted:false};
+  const weight=2+Math.min(progress.seen.length,3);
+  const raw=((before??50)*weight+(success?100:0))/(weight+1);
+  const after=raw%1===.5?Math.round(raw/2)*2:Math.round(raw);
+  progress.seen.push(slot);
+  progress.value=after;
+  return {before,after,counted:true};
 }
 function gradeWork() {
   const q=question(),work=$('answer').value.trim(), parsed=extract(q,work);
@@ -1095,13 +1622,54 @@ function gradeWork() {
     $('answer-alert').textContent=q.bus?'请把时刻换算成比 6:00 晚的分钟数，在最后一行填一个整数。本次未计分。':q.options?'请点选一个选项，或在最后一行写「答案：选项字母」。本次未计分。':'请在最后一行写「答案：数值」，支持负数、小数和分数。本次未计分。';
     $('answer').focus();return;
   }
-  const feedback=explain(q,work,parsed),before=mastery(),weight=2+Math.min(attemptsFor().length,3);
-  const raw=((before??50)*weight+(feedback.correct?100:0))/(weight+1);
-  const after=raw%1===.5?Math.round(raw/2)*2:Math.round(raw);
-  const entry={key:state.key,index,work,answer:parsed.label,...feedback,before,after,stamp:Date.now()};
+  const feedback=explain(q,work,parsed);
+  const first=attemptsFor().find(a=>a.index===index);
+  const kind=feedback.conflict?null:!first?'first':feedback.correct&&!first.correct?'retry':null;
+  const entry={key:state.key,index,work,answer:parsed.label,...feedback,...mark(index,kind,feedback.correct),stamp:Date.now()};
+  if(!feedback.correct)entry.path=freshPath();
   state.attempts.push(entry);
   delete workDrafts[qid()];
   navigate('practice',state.key,index,entry);
+}
+function advanceCheck(a) {
+  navigate('practice',a.key,a.index,a,true);
+  $('method-heading')?.focus();
+}
+function assessCheck(form){
+  const a=pendingCheck();
+  if(!a||a!==result||!['repair','transfer'].includes(a.path.stage))return;
+  const p=a.path,method=methods[qid()],round=nextVariant(a.key,a.index);
+  const repair=p.stage==='repair';
+  const fields=repair?[method.field]:method.next(round).fields;
+  const inputs=Array.from(form.querySelectorAll('[data-check-input]'));
+  const values=inputs.map(field=>field.value.trim());
+  const valid=fields.map(([,key],i)=>fieldValue(values[i],key));
+  const invalid=valid.indexOf(null);
+  if(invalid>=0){
+    $('check-alert').textContent='请按题意填一个数或指定的符号。数值支持负数、小数和分数，分母不能为 0。本次未计分。';
+    inputs[invalid].focus();return;
+  }
+  const record={values,valid,stamp:Date.now()};
+  if(repair){
+    p.repairs.push(record);
+    if(valid[0])p.stage='transfer';
+  }else{
+    p.trials.push({...record,round});
+    p.stage=valid.every(Boolean)?'passed':'reteach';
+    if(p.stage==='passed'){
+      const first=attemptsFor().find(entry=>entry.index===a.index);
+      p.grade=mark(a.index,first?.correct?null:'transfer',true);
+    }
+  }
+  p.drafts=[];
+  advanceCheck(a);
+}
+function tryAnother(){
+  const a=pendingCheck();
+  if(!a||a!==result||a.path.stage!=='reteach')return;
+  a.path.stage='transfer';
+  a.path.drafts=[];
+  advanceCheck(a);
 }
 // Both lanes use the same clock. Only the reference trip differs.
 const busTime=minutes=>`${6+Math.floor(minutes/60)}:${String(minutes%60).padStart(2,'0')}`;
@@ -1169,36 +1737,111 @@ function followUp(a) {
   const fresh=options.findIndex((_,i)=>i!==index&&!recent(state.key,i));
   return fresh>=0?fresh:(index+1)%options.length;
 }
+function scoreLine(grade){
+  return `<div class="scoreline"><span>${topic().title}掌握度</span><b>${percentage(grade.before)}</b>${icon('arrow')}<b>${percentage(grade.after)}</b>
+    ${grade.counted===false?'<small>本次未计分</small>':''}<button class="link" data-action="progress">计算方法</button></div>`;
+}
+function checkForm(fields,drafts,label){
+  return `<form class="challenge" id="check-form" autocomplete="off">
+    ${fields.map(([text,key],i)=>{
+      const placeholder=typeof key==='number'||String(key).includes('/')?'填写数值或分数':'填写标明的符号';
+      return `<label for="check-${i}"><span>${esc(text)}</span>
+        <input type="text" maxlength="40" id="check-${i}" data-check-input="${i}" placeholder="${placeholder}" value="${esc(drafts[i]??'')}" spellcheck="false"></label>`;
+    }).join('')}
+    <p id="check-alert" class="alert" role="alert"></p>
+    <div class="row"><small>${fields.length===1?'这一步不计分，改对后独立换题。':'请独立完成，关键一步和结果都要正确。'}</small>
+      <button class="button primary big" type="submit">${label} ${icon('arrow')}</button></div>
+  </form>`;
+}
+function trialResult(trial){
+  const [step,right]=trial.valid;
+  if(step&&right)return '关键步骤和结果都正确';
+  if(step)return '关键步骤已掌握，再检查后面的计算';
+  if(right)return '结果正确，但关键步骤还没有做对';
+  return '关键步骤和结果都需要再练';
+}
+function checkPanel(a){
+  const q=question(),m=methods[qid()],p=a.path;
+  const trial=p.trials.at(-1),repair=p.repairs.at(-1),ok=passed(a);
+  const phase=p.stage==='repair'?0:ok?2:1;
+  const steps=`<ol class="check-path" aria-label="订正进度">${['改正错步','独立换题','回原题验证'].map((s,i)=>
+    `<li ${i===phase?'aria-current="step"':i<phase?'class="done"':''}><b>${i<phase?'✓':i+1}</b>${s}</li>`).join('')}</ol>`;
+  let body;
+  if(p.stage==='repair'){
+    body=`<div class="why warn">
+      <div class="row"><h2 id="method-heading" tabindex="-1">${esc(a.title)}</h2><span class="pill warn">待补错步</span></div>
+      ${a.evidence?`<p class="evidence">核对这一步　${esc(a.evidence)}</p>`:''}
+      <p>${esc(a.detail)}</p>
+      <details class="spacer"><summary>我的原作答 · ${esc(a.answer)}</summary><blockquote class="quote">${esc(a.work)}</blockquote></details>
+    </div>
+    ${scoreLine(a)}
+    <div><h3>只改这一步 · ${m.name}</h3><p class="original">原题　${esc(q.text)}</p></div>
+    ${repair?`<div class="nudge"><strong>「${esc(repair.values[0])}」还不对，${p.repairs.length===1?'先看一个小例子':'换个角度再试试'}</strong>
+      ${p.repairs.length===1?`<p>${m.demo}</p><p>${m.hint}</p>`:`<p>${m.scaffold}</p>`}</div>`:`<details class="step-tip"><summary>卡住了？看一句提示</summary><p>${m.hint}</p></details>`}
+    ${checkForm([m.field],p.drafts,repair?'重新检查这一步':'检查这一步')}`;
+  }else if(p.stage==='transfer'){
+    const task=m.next(nextVariant(a.key,a.index));
+    body=`<div class="why"><div class="row">
+      <h2 id="method-heading" tabindex="-1">${trial?'补讲后，换一道新题再试':'这一步改对了，换道题独立试试'}</h2>
+      <span class="pill">第 ${p.trials.length+1} 次检测</span></div>
+      <p>同一方法 · ${m.name}。只改对原题的一步，掌握度暂时不变。</p></div>
+      <h3 class="check-question">${esc(task.text)}</h3>
+      ${checkForm(task.fields,p.drafts,'提交换题验证')}`;
+  }else{
+    const task=m.next(trial.round);
+    body=`<div class="why ${ok?'':'warn'}">
+      <div class="row"><h2 id="method-heading" tabindex="-1">${trialResult(trial)}</h2><span class="pill ${ok?'':'warn'}">${checkName(a)}</span></div>
+      <p>${esc(task.text)}</p>
+      ${task.fields.map(([prompt],i)=>`<p class="check-answer"><span>${esc(prompt)}</span>
+        <strong class="${trial.valid[i]?'accent':'amber'}">${esc(trial.values[i])} · ${trial.valid[i]?'正确':'待改'}</strong></p>`).join('')}
+    </div>
+    ${ok?`${scoreLine(p.grade)}
+      <div class="recommend">
+        <h3 class="accent">${p.trials.length===1?'独立换题通过，暂不补讲':'补讲后已独立通过新题'}</h3>
+        <p>现在请从头做一遍「${q.name}」。写出完整答案，确认刚才卡住的地方已经能自己完成。</p>
+        <div class="group"><button class="button primary" data-action="practice" data-index="${a.index}">回原题订正 ${icon('arrow')}</button>
+          <button class="button" data-action="review">回看练习</button></div>
+      </div>`:`<div class="reteach"><h3>针对性补讲 · ${trial.valid[0]?'从关键步骤到结果':m.name}</h3>
+        <p>${trial.valid[0]?'保留第一步，重点看接下来的运算与题目要求。':trial.valid[1]?'第二个数值虽然正确，但暂时无法确认方法。对照题设，试着说出第一步的依据。':'先圈出题目中的已知条件，跟着下面的步骤重新计算。'}</p>
+        <ol class="practice-steps">${task.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div>
+        <div class="row"><small>本次不加分。下一题会换数据，不能照抄这题的答案。</small>
+        <button class="button primary" data-action="retest">再换一题验证 ${icon('arrow')}</button></div>`}`;
+  }
+  return `<section class="diagnosis">${steps}${body}${realAI()}</section>`;
+}
 function diagnosis(a) {
+  if(a.path)return checkPanel(a);
   const q=question(),other=followUp(a),follow=topic().questions[other],open=needsWork(state.key,other);
   const retry=other===index;
   const nextLabel=retry?'订正公交题':open?'回原题订正':a.correct?'换一题再练':'练推荐题';
   const heading=open?'还有一道同知识点错题':a.correct?'同一知识点，再试一种问法':'薄弱点推荐 · '+topic().tag;
   const pairDone=state.key==='seq'&&[0,busIndex].includes(index)&&recent('seq',0)?.correct&&recent('seq',busIndex)?.correct;
-  const showNotes=a.correct&&(pairDone||topic().questions.every((_,i)=>recent(state.key,i)?.correct));
-  const nextHint=follow.bus?'把数列换成公交发车，试试从第 3 班开始数间隔。提交后可拖动双时间轴。':
+  const closed=a.correct&&attemptsFor().some(prior=>prior.index===index&&passed(prior));
+  const showNotes=a.correct&&(closed||pairDone||topic().questions.every((_,i)=>recent(state.key,i)?.correct));
+  const nextHint=follow.bus?'把数列换成公交发车，试试从第 3 班开始数间隔。答对原题后可拖动双时间轴。':
     state.key==='seq'&&other===1?'根据两项反推公差，再从已知项数到目标项。':q.why;
   return `<section class="diagnosis">
     <div class="why ${a.correct?'':'warn'}">
       <div class="row"><h2>${esc(a.title)}</h2><span class="pill ${a.correct?'':'warn'}">${a.correct?'答对':'待订正'}</span></div>
       ${a.evidence?`<p class="evidence">核对这一步　${esc(a.evidence)}</p>`:''}
       <p>${esc(a.detail)}</p>
+      ${closed?`<p>常见误区　${esc(q.detail)}</p>`:''}
       <details class="spacer"><summary>我的作答 · ${esc(a.answer)}</summary>
         <blockquote class="quote">${esc(a.work)}</blockquote></details>
     </div>
-    <div class="scoreline"><span>${topic().title}掌握度</span><b>${percentage(a.before)}</b>${icon('arrow')}<b>${a.after}%</b>
-      <button class="link" data-action="progress">计算方法</button></div>
+    ${scoreLine(a)}
     <div class="row"><h3>参考步骤</h3><span class="pill">答案　${esc(extract(q,q.worked).label)}</span></div>
     ${solution(q)}
     ${q.bus?busLab():''}
     <div class="recommend">
-      ${showNotes?`<h3>${pairDone?'原题和公交迁移题都已答对':'这组练习已完成'}</h3><p>用自己的话记下最容易出错的那一步，下次复习就从这里开始。</p>`:
+      ${showNotes?`<h3>${pairDone?'原题和公交迁移题都已答对':closed?'错步已改正，换题和原题都通过了':'这组练习已完成'}</h3><p>用自己的话记下最容易出错的那一步，下次复习就从这里开始。</p>`:
       retry?`<h3 class="accent">再试一次公交题</h3><p>对照两条时间轴，把已知的 16 分钟和对应班次放在一起，再写出你的计算。</p>`:
       `<h3 class="accent">${heading}</h3><p><strong>${follow.name}</strong> · ${open?'回到上一道错题，独立完成订正。':nextHint}</p>`}
       <div class="group">
         ${showNotes?`<button class="button primary" data-action="notes">${icon('notes')}写总结并归档</button>`:
         `<button class="button primary" data-action="practice" data-index="${other}">${nextLabel} ${icon('arrow')}</button>`}
         ${a.correct||retry?'':`<button class="button" data-action="practice" data-index="${index}">订正本题</button>`}
+        ${closed&&!pairDone?`<button class="button" data-action="practice" data-index="${other}">继续练习</button>`:''}
         ${pairDone&&!recent('seq',1)?.correct?`<button class="button" data-action="practice" data-index="1">再练第 2 题</button>`:''}
         <button class="button" data-action="review">回看练习</button>
         <button class="link" data-action="learn">再看实验</button>
@@ -1207,6 +1850,24 @@ function diagnosis(a) {
     ${realAI()}
   </section>`;
 }
+function checkDetails(a){
+  if(!a.path)return [];
+  const method=methods[qid(a.key,a.index)],p=a.path;
+  const lines=[method.name+' · '+checkName(a),'原题错步　'+method.field[0]];
+  if(p.repairs.length){
+    lines.push('我的订正　'+p.repairs.map(r=>r.values[0]+(r.valid[0]?'（对）':'（待改）')).join(' → '));
+  }
+  for(const [i,trial] of p.trials.entries()){
+    const task=method.next(trial.round);
+    lines.push('第 '+(i+1)+' 次独立换题　'+task.text);
+    task.fields.forEach(([field],j)=>lines.push(field+'　'+trial.values[j]+(trial.valid[j]?'（对）':'（待改）')));
+    lines.push('检测反馈　'+trialResult(trial));
+    if(!trial.valid.every(Boolean))lines.push('补讲　'+task.steps.join(' '));
+  }
+  if(p.grade)lines.push('换题通过　掌握度 '+percentage(p.grade.before)+' → '+percentage(p.grade.after));
+  return lines;
+}
+const busReady=()=>recent('seq',busIndex)?.correct;
 function review() {
   const entries=attemptsFor().slice().reverse();
   const correctedQuestions=new Set();
@@ -1220,13 +1881,15 @@ function review() {
       const corrected=!a.correct&&correctedQuestions.has(a.index);
       if(a.correct)correctedQuestions.add(a.index);
       return `<details class="record">
-        <summary><span class="pill ${!a.correct&&!corrected?'warn':''}">${a.correct?'答对':corrected?'已订正':'待订正'}</span>
-        <span><strong>${q.name}</strong><small>${timeLabel(a.stamp)} · ${esc(a.title)} · ${a.after}%</small></span>${icon('down')}</summary>
+        <summary><span class="pill ${!a.correct&&!corrected?'warn':''}">${a.correct?'答对':corrected?'已订正':locked(a)?checkName(a):'待订正'}</span>
+        <span><strong>${q.name}</strong><small>${timeLabel(a.stamp)} · ${esc(a.title)} · ${percentage(a.path?.grade?.after??a.after)}</small></span>${icon('down')}</summary>
         <div class="record-body"><strong>${q.text}</strong>
           <blockquote class="quote">${esc(a.work)}</blockquote>
-          <p>${esc(a.detail)}</p>${solution(q)}
-          <div class="group"><button class="button soft" data-action="practice" data-index="${a.index}">${needsWork(state.key,a.index)?'去订正':'再做一次'}</button>
-          ${q.bus?`<button class="link" data-action="replay-bus">${icon('replay',15)}回看双时间轴</button>`:''}
+          <p>${esc(needsWork(a.key,a.index)&&!a.path?q.cue:a.detail)}</p>
+          ${a.path?`<div class="nudge">${checkDetails(a).map(line=>`<p>${esc(line)}</p>`).join('')}</div>`:''}
+          ${needsWork(a.key,a.index)?'':solution(q)}
+          <div class="group"><button class="button soft" data-action="practice" data-index="${a.index}">${pendingCheck(a.key,a.index)?'继续验证':needsWork(state.key,a.index)?'去订正':'再做一次'}</button>
+          ${q.bus&&busReady()?`<button class="link" data-action="replay-bus">${icon('replay',15)}回看双时间轴</button>`:''}
           <button class="link" data-action="notes">写入笔记</button></div></div>
       </details>`;
     }).join('')}</div>`:`<div class="nudge"><strong>这里会保留每一次作答</strong><p>完成一道练习，就可以回看你的思路、错因与掌握度变化。</p></div>`}
@@ -1241,8 +1904,10 @@ function notes(){
   const draft=noteDrafts[state.key]??state.notes[state.key]??'';
   return `<div class="stack">
     <div class="row"><h2>我的学习笔记</h2><span class="pill">${t.title}</span></div>
-    ${state.key==='seq'&&recent('seq',busIndex)?`<div class="nudge"><strong>迁移练习 · 公交发车</strong><p>${topics.seq.questions[busIndex].cue}</p><p>${busNote}</p><button class="link" data-action="replay-bus">${icon('replay',15)}回看双时间轴</button></div>`:''}
-    <div class="nudge"><strong>${a?'最近一次错因 · '+esc(a.title):'知识点速记'}</strong><p>${esc(a?.detail||t.tip)}</p></div>
+    ${state.key==='seq'&&busReady()?`<div class="nudge"><strong>迁移练习 · 公交发车</strong><p>${topics.seq.questions[busIndex].cue}</p><p>${busNote}</p><button class="link" data-action="replay-bus">${icon('replay',15)}回看双时间轴</button></div>`:''}
+    <div class="nudge"><strong>${a?'最近一次错因 · '+esc(a.title):'知识点速记'}</strong><p>${esc(a?.detail||t.tip)}</p>
+      ${a?.path?`<p>${checkName(a)} · 订正 ${a.path.repairs.length} 次 · 独立换题 ${a.path.trials.length} 次</p>
+        ${needsWork(state.key,a.index)?`<button class="link" data-action="practice" data-index="${a.index}">${locked(a)?'继续验证':'回原题订正'} ${icon('arrow')}</button>`:'<p>原题也已订正。</p>'}`:''}</div>
     <div><div class="row"><label for="note" class="field-label">用自己的话总结</label>
       <button class="link" data-action="use-note">${icon('plus',16)}插入总结示例</button></div>
       <textarea id="note" maxlength="3600" class="note-text spacer" placeholder="我原来是怎么想的？下次遇到这种题，先做什么？">${esc(draft)}</textarea>
@@ -1263,14 +1928,15 @@ function saveNote(notify=true){
 }
 const mdQuote=value=>String(value).replace(/[&<>\\*_\x60\[\]#!|~]/g,c=>'\\'+c).split(/\r?\n/).map(line=>'> '+line).join('\n');
 function markdown() {
-  const out=['---','tags: [高中数学, DeepTutor, 学习记录]','grade: '+state.grade,'date: '+localDay(),'---','','# 高中数学学习笔记','',mdQuote(state.goal),'','离线规则示例 · 掌握度按最终答案更新。',''];
+  const out=['---','tags: [高中数学, DeepTutor, 学习记录]','grade: '+state.grade,'date: '+localDay(),'---','','# 高中数学学习笔记','',mdQuote(state.goal),'','离线规则示例 · 首次作答、独立换题通过和订正原题各计一次，补讲与重复作答不加分。',''];
   for(const key of order()){
     const t=topics[key], entries=attemptsFor(key),note=state.notes[key];
     if(key!==state.key&&!entries.length&&!note)continue;
     out.push('## '+t.title,'','人教 A 版 · '+t.book+' · '+t.chapter+' · 掌握度 '+percentage(mastery(key)),'',
       t.summary,'',t.formula,'',t.tip,'');
+    for(const [title,lines] of guides[key])out.push('### '+title,'',...lines.map((line,i)=>(i+1)+'. '+line),'');
     if(note)out.push('### 我的总结','',mdQuote(note),'');
-    if(key==='seq'&&recent('seq',busIndex)){
+    if(key==='seq'&&busReady()){
       out.push('### 公交发车 · 双时间轴','',topics.seq.questions[busIndex].cue,'',
         '正确算法用 16 + (n − 3) × 7，错位算法用 16 + (n − 1) × 7。两条时间轴始终相差 14 分钟。','',
         '| 班次 | 实际发车 | 错位算法 |','| --- | --- | --- |',
@@ -1282,7 +1948,11 @@ function markdown() {
       out.push('#### '+q.name+' · '+timeLabel(a.stamp),'',q.text,'');
       if(q.options)out.push(...q.options.map((v,i)=>'- '+letters[i]+'. '+v),'');
       out.push(mdQuote(a.work),'', '我的答案为 '+a.answer+'。掌握度 '+percentage(a.before)+' → '+percentage(a.after),'',
-        '**'+a.title+'**','',...(a.evidence?['核对这一步',mdQuote(a.evidence),'']:[]),a.detail,'',...q.solution.map((line,i)=>(i+1)+'. '+line),'');
+        '**'+a.title+'**','',...(a.evidence?['核对这一步',mdQuote(a.evidence),'']:[]),
+        needsWork(a.key,a.index)&&!a.path?q.cue:a.detail,'');
+      if(a.path)out.push(...checkDetails(a).map(mdQuote),'');
+      if(!needsWork(a.key,a.index))out.push(...q.solution.map((line,i)=>(i+1)+'. '+line),'');
+      else out.push('原题仍待订正，先独立完成验证。','');
     }
   }
   return out.join('\n');
@@ -1314,11 +1984,17 @@ document.addEventListener('submit',event=>{
   event.preventDefault();
   if(event.target.id==='goal-form')buildMap();
   else if(event.target.id==='answer-form')gradeWork();
+  else if(event.target.id==='check-form')assessCheck(event.target);
 });
 document.addEventListener('input',event=>{
   const el=event.target;
   if(el.id==='goal'){goal=el.value;updateGoal();}
   if(el.id==='answer')setWork(el.value);
+  if(el.dataset.checkInput!=null&&result&&result===pendingCheck()){
+    result.path.drafts[Number(el.dataset.checkInput)]=el.value;
+    $('check-alert').textContent='';
+    save();
+  }
   if(el.id==='bus-n'){drawBus(Number(el.value));rememberPage(true,false);}
   if(el.id==='note'){
     noteDrafts[state.key]=el.value;
@@ -1338,6 +2014,11 @@ document.addEventListener('click',event=>{
     case 'home':case 'review':case 'notes':case 'learn':navigate(action);break;
     case 'resume':restorePage(state.resume,'learn',false);break;
     case 'topic':navigate('learn',key);break;
+    case 'retest':tryAnother();break;
+    case 'demo':
+      if(!state.started)state={...state,grade,goal:`我是${grade}学生，想学等差数列`,started:true};
+      if(!needsWork('seq',0)&&!workDrafts['seq-0'])workDrafts['seq-0']=topics.seq.questions[0].sample;
+      navigate('practice','seq',0);break;
     case 'bus':
       if(!state.started)state={...state,grade,goal:`我是${grade}学生，想用公交发车练习等差数列`,started:true};
       navigate('practice','seq',busIndex);break;
@@ -1375,7 +2056,8 @@ document.addEventListener('click',event=>{
     case 'hint':$('hint').hidden=!$('hint').hidden;break;
     case 'erase':setWork('');$('answer').focus();break;
     case 'use-note':{
-      const field=$('note'), suggestion=state.key==='seq'&&recent('seq',busIndex)?busNote:topic().note;
+      const pending=unfinished(state.key);
+      const field=$('note'), suggestion=pending?'我卡住的那一步是……我准备先检查……换一题后我会……':state.key==='seq'&&busReady()?busNote:topic().note;
       if(!field.value.includes(suggestion)){
         field.value=(field.value.trim()?field.value.trim()+'\n':'')+suggestion;
         field.dispatchEvent(new Event('input',{bubbles:true}));

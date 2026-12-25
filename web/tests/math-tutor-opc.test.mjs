@@ -9,7 +9,8 @@ const source = readFileSync(
   'utf8'
 )
 
-function lesson(t, url = 'https://offline.example.invalid/') {
+const storageKey = 'deeptutor-math-opc-v1'
+function lesson(t, url = 'https://offline.example.invalid/', prior) {
   const errors = []
   const dom = new JSDOM(source, {
     url,
@@ -17,6 +18,7 @@ function lesson(t, url = 'https://offline.example.invalid/') {
     virtualConsole: new VirtualConsole().on('jsdomError', error => errors.push(error.message)),
     beforeParse(w) {
       w.scrollTo = () => {}
+      if (prior) w.localStorage.setItem(storageKey, JSON.stringify(prior))
     },
   })
   const { document, Event } = dom.window
@@ -40,39 +42,108 @@ function lesson(t, url = 'https://offline.example.invalid/') {
     if (answer != null) input('#answer', answer)
     click('#answer-form [type=submit]')
   }
-  return { get, click, input, submit, document }
+  function check(...answers) {
+    answers.forEach((answer, i) => input('#check-' + i, answer))
+    click('#check-form [type=submit]')
+  }
+  function openQuestion(key, i) {
+    click('[data-action=paper]')
+    assert.equal(document.querySelectorAll('.paper-line').length, 13)
+    click(`.paper-line[data-key="${key}"][data-index="${i}"]`)
+  }
+  function snapshot() {
+    return JSON.parse(dom.window.localStorage.getItem(storageKey))
+  }
+  return { get, click, input, submit, check, openQuestion, snapshot, document }
 }
 
-test('from a missed interval to a transfer question, correction and Obsidian note', t => {
-  const { get, click, input, submit } = lesson(t)
-  click('#goal-form [type=submit]')
-  click('.btn-row [data-action=practice]')
-  click('[data-action=sample-wrong]')
+test('repair one step, solve a new problem, correct the original and export the evidence', t => {
+  const { get, click, input, submit, check, document, snapshot } = lesson(t)
+  click('[data-action=demo]')
+  assert.match(get('#answer').value, /答案：23/)
   submit()
   assert.match(get('.why').textContent, /多加了一次公差/)
   assert.match(get('.scoreline').textContent, /33%/)
-  click('.recommend [data-action=practice]')
-  assert.match(get('#answer-form').textContent, /第 7 班在 6:44/)
-  submit('58')
+  assert.equal(document.querySelector('.practice-steps'), null)
+  check('5/0')
+  assert.match(get('#check-alert').textContent, /未计分/)
+  assert.equal(snapshot().attempts[0].path.repairs.length, 0)
+  check(6)
+  assert.match(get('.nudge').textContent, /箭头/)
+  check(4)
+  assert.match(get('.nudge').textContent, /6 − 1 = □/)
+  assert.equal(document.querySelector('.check-question'), null)
+  assert.equal(get('.score strong').textContent, '33%')
+  check(5)
+  assert.match(get('.check-question').textContent, /剧场座位/)
+  assert.doesNotMatch(get('.diagnosis').textContent, /39|参考步骤/)
+  assert.equal(get('.score strong').textContent, '33%')
+  check(7, '')
+  assert.match(get('#check-alert').textContent, /未计分/)
+  assert.equal(snapshot().attempts[0].path.trials.length, 0)
+  check(7, 39)
   assert.match(get('.scoreline').textContent, /50%/)
-  assert.match(get('.recommend').textContent, /回原题订正/)
+  assert.match(get('.recommend').textContent, /暂不补讲/)
+  assert.equal(document.querySelector('.reteach'), null)
   click('.recommend [data-action=practice]')
+  assert.equal(get('#answer').value, '')
   click('input[value=B]')
   submit()
   assert.match(get('.scoreline').textContent, /60%/)
+  assert.match(get('.recommend').textContent, /换题和原题都通过/)
   click('.recommend [data-action=notes]')
   input('#note', '起点在第 m 项，就加 n − m 次公差。')
   click('[data-action=save-note]')
   click('[data-action=download]')
   const md = get('#modal textarea').value
   assert.match(md, /加 n − m 次公差/)
-  assert.match(md, /第 9 班 \| 6:58 \| 7:12/)
-  assert.match(md, /第 10 班 \| 7:05 \| 7:19/)
-  assert.match(md, /商汤小浣熊/)
+  assert.match(md, /第 1 次独立换题.*剧场座位/)
+  assert.match(md, /换题通过.*33% → 50%/)
+  assert.match(md, /掌握度 50% → 60%/)
+  assert.match(md, /6（待改） → 4（待改） → 5（对）/)
+  assert.match(md, /等差求和/)
+  click('[data-action=close]')
+  click('.tab[data-action=review]')
+  assert.match(get('.records').textContent, /已订正/)
+  assert.match(get('.records').textContent, /独立换题/)
+  click('.record [data-action=practice]')
+  submit(20)
+  assert.match(get('.scoreline').textContent, /本次未计分/)
+  assert.equal(get('.score strong').textContent, '60%')
+})
+
+test('a correct final number cannot skip a missed step and retests use fresh data', t => {
+  const { get, click, submit, check, snapshot, document } = lesson(t)
+  click('[data-action=demo]')
+  submit()
+  check(5)
+  check(6, 39)
+  assert.match(get('#method-heading').textContent, /结果正确，但关键步骤/)
+  assert.match(get('.reteach').textContent, /11 − 4 = 7/)
+  assert.equal(get('.score strong').textContent, '33%')
+  assert.equal(document.querySelector('#check-form'), null)
+  click('[data-action=retest]')
+  assert.match(get('.check-question').textContent, /第 13 排/)
+  assert.equal(get('#check-1').value, '')
+  check(8, 39)
+  assert.match(get('#method-heading').textContent, /关键步骤已掌握/)
+  assert.match(get('.reteach').textContent, /20 \+ 8 × 4 = 52/)
+  click('[data-action=retest]')
+  check(9, 67)
+  assert.match(get('.recommend').textContent, /补讲后已独立通过/)
+  assert.equal(get('.score strong').textContent, '50%')
+  assert.deepEqual(
+    snapshot().attempts[0].path.trials.map(r => r.round),
+    [0, 1, 2]
+  )
+  click('.tab[data-action=notes]')
+  click('[data-action=download]')
+  assert.match(get('#modal textarea').value, /第 3 次独立换题/)
+  assert.match(get('#modal textarea').value, /补讲.*20 \+ 8 × 4 = 52/)
 })
 
 test('bus question handles every trip, invalid answers, evidence and retry without storage', t => {
-  const { get, click, input, submit, document } = lesson(t, 'file:///offline/index.html')
+  const { get, click, input, submit, check, document } = lesson(t, 'file:///offline/index.html')
   click('[data-action=bus]')
   assert.equal(document.querySelector('#bus-n'), null)
   submit('6:58')
@@ -81,6 +152,20 @@ test('bus question handles every trip, invalid answers, evidence and retry witho
   submit()
   assert.match(get('.why .evidence').textContent, /9 − 1/)
   assert.match(get('.why h2').textContent, /^起点错位/)
+  assert.equal(document.querySelector('#bus-n'), null)
+  check(6)
+  assert.match(get('.check-question').textContent, /步道标牌/)
+  check(5, 33)
+  assert.equal(document.querySelector('#bus-n'), null)
+  click('.recommend [data-action=practice]')
+  submit('72')
+  assert.match(get('.why h2').textContent, /可能的错因/)
+  check(6)
+  check(6, 44)
+  assert.match(get('.scoreline').textContent, /本次未计分/)
+  click('.recommend [data-action=practice]')
+  submit('答案：58 分钟')
+  assert.match(get('.why h2').textContent, /已订正/)
   const clock = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0')
   for (let trip = 1; trip <= 10; trip++) {
     input('#bus-n', trip)
@@ -89,17 +174,144 @@ test('bus question handles every trip, invalid answers, evidence and retry witho
     assert.ok(get('.trace.off b').textContent.endsWith(clock(at + 14)))
     assert.equal(get('#bus-which').textContent, '第 ' + trip + ' 班')
   }
-  click('.recommend [data-action=practice]')
-  submit('72')
-  assert.match(get('.why h2').textContent, /可能的错因/)
-  click('.recommend [data-action=practice]')
-  submit('答案：58 分钟')
-  assert.match(get('.why h2').textContent, /已订正/)
+  click('.tab[data-action=notes]')
+  click('[data-action=download]')
+  const md = get('#modal textarea').value
+  assert.match(md, /第 9 班 \| 6:58 \| 7:12/)
+  assert.match(md, /第 10 班 \| 7:05 \| 7:19/)
+  assert.match(md, /商汤小浣熊/)
 })
 
-test('all nine exercises can be started and answered from the sample paper', t => {
-  const { get, click, submit, document } = lesson(t)
-  assert.match(get('.footnote').textContent, /9 道练习/)
+test('every built-in mistake has an independently graded repair and transfer task', t => {
+  const { get, click, check, submit, openQuestion, document } = lesson(t)
+  click('#goal-form [type=submit]')
+  const cases = [
+    ['seq', 0, 5, 7, 39],
+    ['seq', 1, 2, 1, 12],
+    ['seq', 2, 6, 5, 33],
+    ['ellipse', 0, 'y 轴', 'X', 12],
+    ['ellipse', 1, 144, 64, 16],
+    ['ecc', 0, 4, 5, '10 / 26'],
+    ['ecc', 1, 5, 17, '17/15'],
+    ['sum', 0, '−2', '−3', 426],
+    ['sum', 1, 2, 3, 228],
+    ['derivative', 0, 3, 4, 108],
+    ['derivative', 1, 2, -2, -216],
+    ['mono', 0, '小于', '＜', 7],
+    ['mono', 1, '左', '左端点', 7],
+  ]
+  for (const [key, i, repair, step, result] of cases) {
+    const id = key + '-' + i
+    openQuestion(key, i)
+    click('[data-action=sample-wrong]')
+    submit()
+    assert.doesNotMatch(get('.why h2').textContent, /可能的错因|答案有偏差/, id)
+    assert.equal(document.querySelectorAll('#check-form input').length, 1, id)
+    assert.equal(document.querySelector('.practice-steps'), null, id)
+    check(repair)
+    assert.equal(document.querySelectorAll('#check-form input').length, 2, id)
+    assert.equal(document.querySelector('.step-tip'), null)
+    check(step, result)
+    assert.match(get('#method-heading').textContent, /都正确/, id)
+    assert.equal(get('.recommend [data-action=practice]').dataset.index, String(i))
+  }
+})
+
+test('a pending check survives tabs, the sample paper and reload without leaking worked answers', t => {
+  const page = lesson(t)
+  page.click('[data-action=bus]')
+  page.submit('72')
+  page.click('.tab[data-action=review]')
+  assert.equal(page.document.querySelector('.practice-steps'), null)
+  assert.equal(page.document.querySelector('[data-action=replay-bus]'), null)
+  page.click('.record [data-action=practice]')
+  page.openQuestion('seq', 2)
+  assert.equal(page.document.querySelector('#answer-form'), null)
+  page.click('.tab[data-action=notes]')
+  page.click('[data-action=use-note]')
+  page.click('[data-action=download]')
+  assert.doesNotMatch(page.get('#modal textarea').value, /6:58|6 次发车间隔|58 分钟|双时间轴/)
+  page.click('[data-action=close]')
+  page.click('.tab[data-action=practice]')
+  page.check(6)
+  page.input('#check-0', 5)
+  const restored = lesson(t, undefined, page.snapshot())
+  restored.click('[data-action=resume]')
+  assert.equal(restored.get('#check-0').value, '5')
+  assert.equal(restored.get('#check-1').value, '')
+  restored.check(5, 32)
+  const reteach = lesson(t, undefined, restored.snapshot())
+  reteach.click('[data-action=resume]')
+  assert.match(reteach.get('.reteach').textContent, /33 米/)
+  reteach.click('[data-action=retest]')
+  reteach.check(6, 44)
+  assert.equal(reteach.get('.score strong').textContent, '50%')
+  assert.equal(reteach.snapshot().attempts.length, 1)
+})
+
+test('a correct result next to a known false step triggers a neutral check', t => {
+  const page = lesson(t)
+  page.click('[data-action=demo]')
+  page.submit(page.get('#answer').value.replace('答案：23', '答案：20'))
+  assert.match(page.get('#method-heading').textContent, /过程还要核对/)
+  assert.equal(page.get('.score strong').textContent, '待测')
+  assert.equal(page.document.querySelector('.practice-steps'), null)
+  const restored = lesson(t, undefined, page.snapshot())
+  restored.click('[data-action=resume]')
+  assert.match(restored.get('#method-heading').textContent, /过程还要核对/)
+  restored.check(5)
+  restored.check(7, 39)
+  assert.match(restored.get('.recommend').textContent, /回原题订正/)
+})
+
+test('legacy pending work migrates without losing its score or exposing the old solution', t => {
+  const original = lesson(t)
+  original.click('[data-action=demo]')
+  original.submit()
+  const previous = original.snapshot()
+  delete previous.ratings
+  delete previous.attempts[0].path
+  previous.attempts[0].detail = 'Old explanation revealed the answer'
+  const restored = lesson(t, undefined, previous)
+  restored.click('[data-action=resume]')
+  assert.doesNotMatch(restored.get('.diagnosis').textContent, /Old explanation/)
+  assert.equal(restored.get('.score strong').textContent, '33%')
+  restored.check(5)
+  restored.check(7, 39)
+  assert.equal(restored.get('.score strong').textContent, '50%')
+})
+
+test('new lessons explain the formulas, update their diagrams and export the derivations', t => {
+  const { click, get, input } = lesson(t)
+  input('#goal', '高二，想弄懂圆锥曲线离心率')
+  click('#goal-form [type=submit]')
+  assert.match(get('.formula').textContent, /e = c\/a/)
+  assert.match(get('.guide-panels').textContent, /c² = a² \+ b²/)
+  assert.match(get('.guide-panels').textContent, /抛物线的 e 等于 1/)
+  assert.match(get('#readout').textContent, /椭圆 e ≈ 0.6/)
+  input('#range-0', 3)
+  assert.match(get('#readout').textContent, /椭圆 e ≈ 0.8/)
+  assert.match(get('#readout').textContent, /双曲线 e ≈ 1.166/)
+  click('[data-action=home]')
+  input('#goal', '请教我 x2^x')
+  click('#goal-form [type=submit]')
+  assert.match(get('.formula').textContent, /n − 1/)
+  assert.match(get('.guide-panels').textContent, /q = 1/)
+  assert.match(get('.guide-panels').textContent, /裂项/)
+  let total = 0
+  for (let n = 1; n <= 7; n++) {
+    input('#range-0', n)
+    total += n * 2 ** n
+    assert.equal(get('#readout span:last-child').textContent.split(' = ').at(-1), String(total))
+  }
+  click('.tab[data-action=notes]')
+  click('[data-action=download]')
+  assert.match(get('#modal textarea').value, /计算 2Sₙ − Sₙ/)
+})
+
+test('all thirteen exercises can be started and answered from the sample paper', t => {
+  const { get, click, submit, openQuestion, document } = lesson(t)
+  assert.match(get('.footnote').textContent, /13 道练习/)
   click('[data-action=api]')
   assert.match(get('#modal').textContent, /刷新列表/)
   assert.equal(document.querySelector('#modal input'), null)
@@ -108,14 +320,14 @@ test('all nine exercises can be started and answered from the sample paper', t =
   const solutions = {
     seq: ['20', '−7', '58'],
     ellipse: ['A', '12'],
+    ecc: ['e = 0.800', '10 / 6'],
+    sum: ['S₄ = 98', 'T = 102'],
     derivative: ['96', '54'],
     mono: ['B', '3'],
   }
   for (const [key, values] of Object.entries(solutions)) {
     for (const [i, value] of values.entries()) {
-      click('[data-action=paper]')
-      assert.equal(document.querySelectorAll('.paper-line').length, 9)
-      click('.paper-line[data-key=' + key + '][data-index="' + i + '"]')
+      openQuestion(key, i)
       submit(value)
       assert.equal(get('.why .pill').textContent, '答对')
     }
