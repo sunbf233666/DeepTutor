@@ -216,3 +216,12 @@ test('restores bookmarks and check states locally without keeping typed answers'
   b.click('#save')
   assert.match(b.get('.empty').textContent, /收藏/)
 })
+
+test('opens the exact chapter linked by the offline quiz and falls back on unknown names', t => {
+  const url = 'file:///demo/高中数学复习手册.html#topic='
+  const conic = open(t, url + encodeURIComponent('离心率'))
+  assert.match(conic.get('h1').textContent, /从方程读离心率/)
+  assert.equal(conic.w.document.querySelectorAll('.method-nav button').length, 7)
+  const fallback = open(t, url + '%')
+  assert.match(fallback.get('h1').textContent, /错位相减/)
+})

@@ -185,6 +185,14 @@ small,.fine{font-size:12px;color:var(--muted);line-height:1.65}
 
 .api-panel{margin:18px clamp(17px,3.2vw,34px) 0;display:flex;align-items:center;gap:13px;padding:13px 17px;border:1px solid #d9e5db;border-radius:15px;background:#f1f5ed}
 .api-panel .body{min-width:0;flex:1}
+.handbook-link{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--accent);text-decoration:none;line-height:1.55}
+.handbook-link:hover span{text-decoration:underline;text-underline-offset:4px}
+.handbook-link small{flex:1;color:var(--muted);font-size:13px;font-weight:400}
+.handbook-band{margin:5px clamp(17px,3.2vw,34px) 0;padding:12px 6px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:8px}
+.handbook-band .link{text-decoration:none;font-size:13px}
+.handbook-band .link:hover{text-decoration:underline}
+.guide-panels .handbook-link{margin-top:15px}
+@media(max-width:720px){.handbook-band{align-items:flex-start;flex-direction:column;margin:4px 8px 0;gap:0}.handbook-band .link{padding:3px 0}.handbook-link{flex-wrap:wrap;font-size:14px;gap:5px 10px}.handbook-link small{flex-basis:100%}}
 .api-panel strong{font-size:14px}
 .api-panel p{font-size:13px;line-height:1.65;color:#4b625a}
 .api-panel .button{flex-shrink:0}
@@ -760,6 +768,17 @@ function apiGuide() {
     <button type="button" class="button primary" data-action="close">知道了</button>`);
 }
 const apiLink=(label='配置大模型 API')=>`<button type="button" class="link" data-action="api" aria-label="配置大模型 API">${icon('config',16)}${label}</button>`;
+// Companion links only appear on the published entry, keeping index.html standalone.
+const packaged = location.pathname.split('/').pop() === encodeURIComponent('打开体验.html');
+const handbookTopics = {seq:'等差数列',ellipse:'椭圆标准方程',ecc:'离心率',sum:'数列求和',derivative:'导数运算',mono:'函数单调性'};
+function handbookLink(key){
+  if(!packaged)return '';
+  const topicName=handbookTopics[key];
+  const section=topicName?'#topic='+encodeURIComponent(topicName):'';
+  return '<a class="handbook-link" target="_blank" rel="noopener" href="高中数学复习手册.html'+section+'">'+icon('book',19)
+    +'<span>'+(topicName?'去复习手册看「'+topicName+'」':'打开高中数学复习手册')+' ↗</span>'
+    +(topicName?'':'<small>141 个知识点 · 240 组例题与自测</small>')+'</a>';
+}
 function header() {
   $('bar').innerHTML=`<button class="brand" type="button" data-action="home" aria-label="基于DeepTutor的AI家教，返回首页">${logo}<span><i>基于</i>DeepTutor<i>的</i>AI家教</span></button>
     <nav class="toolbar" aria-label="常用操作">
@@ -796,6 +815,7 @@ function home() {
       </button></div>
       <p class="alert" id="goal-alert" role="alert"></p>
     </form>
+    ${packaged?'<div class="handbook-band">'+handbookLink()+'<a class="link" target="_blank" rel="noopener" href="高中数学复习手册.html#topic='+encodeURIComponent('离心率')+'">直接看离心率的 7 种解法 ↗</a></div>':''}
     <div class="api-panel">${icon('config',23)}<div class="body">
       <strong>离线体验无需密钥</strong>
       <p>实时 AI 诊断和答疑请在完整版「数学家教」中配置自己的大模型 API，再选择家教模型。</p>
@@ -938,6 +958,7 @@ function guidePanels(key){
     ${guides[key].map(([title,lines],i)=>`<details ${i===0?'open':''}><summary>${esc(title)} ${icon('down',16)}</summary>
       <ol>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ol></details>`).join('')}
     <button class="button soft" data-action="practice">用一道题检查理解 ${icon('arrow')}</button>
+    ${handbookLink(key)}
   </section>`;
 }
 function lesson() {

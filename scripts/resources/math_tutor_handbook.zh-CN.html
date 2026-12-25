@@ -356,7 +356,11 @@ function persist() {
   }
 }
 const first = methods.find(item => item.method.aliases.includes('x2^x')) || methods[0]
-const fromHash = () => methods[Number(/^#m(\d+)$/.exec(location.hash)?.[1])] || first
+function fromHash() {
+  const topic = new URLSearchParams(location.hash.slice(1)).get('topic')
+  if (topic) return methods.find(item => item.topic.name === topic) || first
+  return methods[Number(/^#m(\d+)$/.exec(location.hash)?.[1])] || first
+}
 let current = fromHash()
 let visible = []
 const search = $('#search')

@@ -5,7 +5,8 @@ import { test } from 'node:test'
 import { JSDOM, VirtualConsole } from 'jsdom'
 
 const source = readFileSync(
-  new URL('../../examples/math-tutor-opc/index.html', import.meta.url),
+  process.env.DEEPTUTOR_DEMO ||
+    new URL('../../examples/math-tutor-opc/index.html', import.meta.url),
   'utf8'
 )
 
@@ -332,4 +333,19 @@ test('all thirteen exercises can be started and answered from the sample paper',
       assert.equal(get('.why .pill').textContent, '答对')
     }
   }
+})
+
+test('only the published name links to the companion handbook in the same directory', t => {
+  const standalone = lesson(t, 'file:///source/index.html')
+  assert.equal(standalone.document.querySelector('.handbook-link'), null)
+  const packet = lesson(t, 'file:///demo/打开体验.html')
+  const home = packet.get('.handbook-link')
+  assert.equal(decodeURIComponent(home.href), 'file:///demo/高中数学复习手册.html')
+  assert.match(home.textContent, /240 组例题/)
+  packet.click('#goal-form [type=submit]')
+  const chapter = packet.get('.guide-panels a')
+  assert.equal(
+    decodeURIComponent(chapter.href),
+    'file:///demo/高中数学复习手册.html#topic=等差数列'
+  )
 })
