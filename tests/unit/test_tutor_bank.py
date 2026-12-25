@@ -42,7 +42,7 @@ def test_drills_only_without_creating_missing_database(path):
     questions = bank.questions()
     assert questions and all(q["id"] < 0 and q["source"] == "drill" for q in questions)
     assert all(q["year"] is None and q["number"] == -q["id"] for q in questions)
-    assert len(questions) == len({q["id"] for q in questions}) == 163
+    assert len(questions) == len({q["id"] for q in questions}) == 199
     assert {q["tags"][0] for q in questions} == {t["name"] for t in bank.curriculum(3)}
     assert all(q["answer"] and q["explanation"] for q in questions)
     assert bank.question_image(-1) is bank.question_image(7) is None

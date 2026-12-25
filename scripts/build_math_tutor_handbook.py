@@ -82,6 +82,7 @@ def experience_data() -> dict:
     """Build from original, locally authored drills only. Never touch a student's bank."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
+    from deeptutor.services.practice import tutor_challenges
     from deeptutor.services.practice.exam_schema import CURRICULUM
     from deeptutor.services.practice.tutor_coach import numeric_answer
     from deeptutor.services.practice.tutor_drills import drills
@@ -99,9 +100,10 @@ def experience_data() -> dict:
     from deeptutor.services.practice.tutor_workings_reviewed import WORKINGS as extra
 
     all_questions = (*drills(), *mandatory_drills(), *review_drills(), *method_drills())
-    plans = {**advanced, **core, **focus}
-    workings = {**elective, **required, **existing, **extra}
+    plans = {**advanced, **core, **focus, **tutor_challenges.REPAIRS}
+    workings = {**elective, **required, **existing, **extra, **tutor_challenges.WORKINGS}
     examples = json.loads(MISTAKES.read_text(encoding="utf-8"))
+    examples.update({str(k): v for k, v in tutor_challenges.SAMPLES.items()})
     seen = {q["id"] for q in all_questions}
     if (
         len(seen) != len(all_questions)

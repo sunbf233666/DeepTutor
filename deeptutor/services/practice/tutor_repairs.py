@@ -9,7 +9,7 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from . import tutor_uploaded_repairs
+from . import tutor_challenges, tutor_uploaded_repairs
 from .tutor_coach import numeric_answer
 from .tutor_guide_types import Check, Repair
 from .tutor_guides import GUIDES
@@ -22,8 +22,14 @@ from .tutor_workings_advanced import WORKINGS as ADVANCED_WORKINGS
 from .tutor_workings_core import WORKINGS as CORE_WORKINGS
 from .tutor_workings_reviewed import WORKINGS as REVIEWED_WORKINGS
 
-DRILLS = {**ADVANCED, **CORE, **FOCUS}
-WORKINGS = {**ADVANCED_WORKINGS, **CORE_WORKINGS, **FOCUS_WORKINGS, **REVIEWED_WORKINGS}
+DRILLS = {**ADVANCED, **CORE, **FOCUS, **tutor_challenges.REPAIRS}
+WORKINGS = {
+    **ADVANCED_WORKINGS,
+    **CORE_WORKINGS,
+    **FOCUS_WORKINGS,
+    **REVIEWED_WORKINGS,
+    **tutor_challenges.WORKINGS,
+}
 
 _Instruction = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=4, max_length=350)

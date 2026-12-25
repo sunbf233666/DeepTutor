@@ -152,7 +152,7 @@ def test_course_and_map(student):
     q = snapshot["questions"][0]
     assert q["id"] == -1 and "answer" not in q and "explanation" not in q
     assert len({n["name"] for n in snapshot["topics"]}) == 54
-    assert len(snapshot["collection"]) == 74
+    assert len(snapshot["collection"]) == 86
     assert all(not set(q).intersection({"answer", "explanation"}) for q in snapshot["collection"])
     assert snapshot["vault"]["knowledge_base"] == "数学学习库"
     assert student.get("/course", params={"topic": "不存在"}).status_code == 422
@@ -166,7 +166,7 @@ def test_course_and_map(student):
 
 
 @pytest.mark.parametrize(
-    ("goal", "topics", "count"), [("高一", 74, 76), ("高二", 54, 74), ("高三总复习", 141, 163)]
+    ("goal", "topics", "count"), [("高一", 74, 100), ("高二", 54, 86), ("高三总复习", 141, 199)]
 )
 def test_offline_collection_covers_every_grade_without_keys(student, goal, topics, count):
     response = student.post("/course/profile", json={"goal": goal})

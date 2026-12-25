@@ -1,5 +1,6 @@
 """Extra method-specific exercises and their durable practice links."""
 
+from . import tutor_challenges
 from .tutor_drills import _Drill
 
 _DRILLS = (
@@ -82,7 +83,7 @@ def method_drills() -> list[dict]:
             "answer": d.answer,
             "explanation": d.explanation,
         }
-        for d in _DRILLS
+        for d in (*_DRILLS, *tutor_challenges.DRILLS)
     ]
 
 
@@ -205,3 +206,5 @@ LINKS = {
     "列联表": {"先补齐四格，再按问题选行合计或列合计": -65},
     "独立性检验": {"用期望频数算卡方值，再按给定水平下结论": -66},
 }
+
+tutor_challenges.add_links(LINKS)

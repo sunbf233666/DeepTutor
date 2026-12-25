@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from . import tutor_uploaded_repairs
+from . import tutor_challenges, tutor_uploaded_repairs
 from .tutor_coach import _answer_parts
 from .tutor_evidence_advanced import MISTAKES as ADVANCED
 from .tutor_evidence_core import MISTAKES as CORE
@@ -19,6 +19,7 @@ from .tutor_evidence_core import MISTAKES as CORE
 _MISTAKES = {
     **CORE,
     **ADVANCED,
+    **tutor_challenges.MISTAKES,
     -1: (
         r"(?:a6=)?5\+6(?:[×*·]?d|[×*·]3)(?:=23)?|(?:有|共有)?6个间隔|(?:要)?加(?:了)?6次公差",
         "把第 1 项也算作一次增加了。请只数相邻两项之间的空隙。",
