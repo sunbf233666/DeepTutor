@@ -3,7 +3,7 @@
     python scripts/package_math_tutor_opc.py --check
     python scripts/package_math_tutor_opc.py --output-dir ../参赛材料 [--author 姓名] [--raccoon-report 报告.png]
 
-Use a full clone and the project's Python environment (Pillow and ReportLab).
+Use a full clone, the project's Python environment and the locked web dependencies.
 An optional reviewed PNG export can be included as evidence of the lesson design.
 The same inputs, dependencies, system fonts and Python produce the same ZIP.
 No account information or remote configuration is used or included.
@@ -33,10 +33,29 @@ GENERATOR = "scripts/prepare_math_tutor_demo.py"
 # Only run this reviewed version of the deterministic, sample-only generator.
 GENERATOR_SHA256 = "c65b3b360fc07abb341ae196af3eb5b2e505a41c087ba79b61bfaccc696adfcf"
 SAMPLES = "教材资源/家教演示样卷/"
+HANDBOOK = "高中数学复习手册.html"
+HANDBOOK_GENERATOR = "scripts/build_math_tutor_handbook.py"
+HANDBOOK_TEMPLATE = "scripts/resources/math_tutor_handbook.zh-CN.html"
+# Build the local-only lesson viewer in isolation, without importing the worktree.
+HANDBOOK_FILES = {
+    HANDBOOK_GENERATOR,
+    HANDBOOK_TEMPLATE,
+    *(
+        "deeptutor/services/practice/" + module + ".py"
+        for module in """exam_schema tutor_coach tutor_guide_types tutor_guides
+        tutor_guides_conics tutor_guides_sequences tutor_guides_advanced tutor_guides_core
+        tutor_method_drills tutor_drills tutor_lessons""".split()
+    ),
+}
+HANDBOOK_SHA256 = "84420fa1a19d3ee76afdda3a425ded3196f93ed47b360b6ac2ec930c06cc87cf"
+KATEX_SHA256 = "3d6c2bc1889f3ce4791fec1ff49667fa9239eece3c4f8ff99e557e28713531b6"
+
 REPORT_NAME = "小浣熊创作记录/公交时刻表里的等差数列.png"
 REPORT_SHA256 = "186b25de8cc8bc5598a7b5e19eb338c03dc2ff9807bc867352aa57e674c02c5a"
 COVERS = {
     "docs-for-dev/math-tutor-creation.zh-CN.md": "小浣熊创作过程.md",
+    "docs-for-dev/math-tutor-references.zh-CN.md": "课程依据与参考书目.md",
+    "scripts/resources/math_tutor_demo.zh-CN.html": "比赛演示卡.html",
     "examples/math-tutor-opc/index.html": "打开体验.html",
     "docs-for-dev/math-tutor-submission.zh-CN.md": "请先阅读.md",
     "docs-for-dev/math-tutor-description.zh-CN.txt": "作品介绍.txt",
@@ -90,7 +109,7 @@ BUILD.update(
 TUTOR = {
     *COVERS,
     GENERATOR,
-    "scripts/resources/math_tutor_demo.zh-CN.html",
+    *HANDBOOK_FILES,
     "scripts/package_math_tutor_opc.py",
     "scripts/start_math_tutor.py",
     "start_math_tutor.cmd",
@@ -101,6 +120,7 @@ TUTOR = {
     "web/components/learning/practice/MathPapers.tsx",
     "web/tests/tutor-model-requests.spec.ts",
     "web/tests/math-tutor-opc.test.mjs",
+    "web/tests/math-tutor-handbook.test.mjs",
     "tests/api/test_math_papers.py",
     "tests/services/model_selection/test_launcher.py",
     "tests/unit/test_math_tutor.py",
@@ -112,12 +132,15 @@ TUTOR.update(
     "deeptutor/services/practice/" + name + ".py"
     for name in """exam_bank exam_pdf exam_schema exam_sources exam_topics
     tutor_bank tutor_coach tutor_dialogue tutor_drills tutor_image tutor_lessons
+    tutor_corrections tutor_repairs tutor_repairs_advanced tutor_repairs_core tutor_repairs_focus
+    tutor_repairs_reviewed tutor_step_evidence tutor_uploaded_repairs
     tutor_mandatory_drills tutor_plan tutor_readings tutor_record tutor_registration
     tutor_review_drills tutor_runtime tutor_store tutor_topics tutor_vault tutor_vault_pages""".split()
 )
 TUTOR.update(
     "web/components/learning/tutor/" + name
     for name in """Collection.module.css Collection.tsx Conversation.tsx Mistakes.module.css
+    CorrectionPanel.module.css CorrectionPanel.tsx MathText.tsx WorkedMethods.module.css WorkedMethods.tsx
     Mistakes.tsx ModelPicker.tsx PracticePanel.module.css PracticePanel.tsx StartCourse.tsx StudyPanels.tsx
     StudyTools.tsx TopicLab.tsx TopicLabCurves.tsx TopicLabFunctions.tsx TopicLabGeometry.tsx
     TopicLabInvestigations.tsx TopicLabLogic.tsx TopicLabNumbers.tsx TopicLabPlots.tsx
@@ -126,13 +149,13 @@ TUTOR.update(
 )
 TUTOR.update(
     "tests/unit/test_tutor_" + name + ".py"
-    for name in """bank coach conflicts dialogue drills lessons mandatory_drills readings
+    for name in """bank coach conflicts corrections dialogue drills guides lessons mandatory_drills readings
     registration review_drills runtime vault""".split()
 )
 TUTOR.update(
     "web/tests/" + name + ".spec.tsx"
     for name in """math-papers math-tutor topic-lab topic-lab-logic topic-lab-space
-    tutor-collection tutor-mistakes tutor-practice""".split()
+    tutor-collection tutor-methods tutor-mistakes tutor-practice""".split()
 )
 NOTICES = {
     "LICENSE",
@@ -312,6 +335,65 @@ def _samples(generator: bytes, folder: Path) -> dict[str, bytes]:
     }
 
 
+def _digest(files: dict[str, bytes]) -> str:
+    """Hash the reviewed relative names and exact file contents together."""
+    state = sha256()
+    for name, data in sorted(files.items()):
+        state.update(name.encode("utf-8") + b"\0" + sha256(data).digest())
+    return state.hexdigest()
+
+
+def _katex_assets(root: Path) -> dict[str, bytes]:
+    base = root / "web/node_modules/katex"
+    names = ["LICENSE", "dist/katex.min.css", "dist/katex.min.js"]
+    names += ["dist/fonts/" + font.name for font in (base / "dist/fonts").glob("KaTeX_*.woff2")]
+    if len(names) != 23:
+        raise PackageError(
+            "复习手册需要本地 KaTeX。请运行 npm.cmd --prefix web ci --legacy-peer-deps。"
+        )
+    library = {}
+    for name in names:
+        source = base / name
+        if source.is_symlink() or not source.is_file() or source.stat().st_size > FILE_LIMIT:
+            raise PackageError("请核对本地 KaTeX 文件。")
+        library["web/node_modules/katex/" + name] = source.read_bytes()
+    if _digest(library) != KATEX_SHA256:
+        raise PackageError("KaTeX 与项目锁定版本不同，请核对前端依赖。")
+    return library
+
+
+def _handbook(root: Path, files: dict[str, bytes], work: Path) -> bytes:
+    inputs = {name: files[name] for name in HANDBOOK_FILES}
+    if _digest(inputs) != HANDBOOK_SHA256:
+        raise PackageError("手册生成器或课程与已审核版本不同，请复核源码后更新校验值。")
+    snapshot = work / "handbook"
+    inputs.update(_katex_assets(root))
+    for package in ("deeptutor", "deeptutor/services", "deeptutor/services/practice"):
+        inputs[package + "/__init__.py"] = b""
+    for path, content in inputs.items():
+        _safe_path(path)
+        dest = snapshot / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(content)
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-X", "utf8", HANDBOOK_GENERATOR, "--output", "book.html"],
+        cwd=snapshot,
+        capture_output=True,
+    )
+    if result.returncode:
+        raise PackageError("手册生成失败，请用安装项目依赖的 Python 运行。")
+    page = (snapshot / "book.html").read_bytes()
+    if (
+        len(page) > FILE_LIMIT
+        or not page.startswith(b"<!doctype html>")
+        or b"data:font/woff2;base64," not in page
+        or b"@@COURSE@@" in page
+        or _PRIVATE.search(page)
+    ):
+        raise PackageError("复习手册未通过大小、离线资源或隐私检查。")
+    return page
+
+
 def _provenance(commit: str, changes: dict[str, str]) -> bytes:
     rows = [
         "# 来源与修改说明",
@@ -325,7 +407,9 @@ def _provenance(commit: str, changes: dict[str, str]) -> bytes:
         "- 许可证与引用见 DeepTutor/LICENSE、DeepTutor/THIRD_PARTY_NOTICES.md 和 DeepTutor/CITATION.cff。",
         "- 服务商图标用于标识对应产品。Llama.cpp 标志来自 [ggml-org/llama.brand]"
         "(https://github.com/ggml-org/llama.brand)，授权条款与来源见 DeepTutor/web/public/provider-icons/。",
-        "- 根目录的体验页和说明复制自本次提交。样卷和示例解答由项目脚本生成。"
+        "- 根目录的体验页和说明复制自本次提交。样卷及正误两张解答图由项目脚本生成。"
+        "高中数学复习手册由本次提交的课程生成，嵌入 KaTeX 0.16.27 的脚本、样式与字体，许可证见手册页尾。"
+        "教材与教辅目录参见课程依据与参考书目.md。",
         "压缩包只选取运行、构建、验证和说明所需的部分文件，不包含项目历史。",
         "",
         "## 相对上游基线的文件变更",
@@ -477,6 +561,8 @@ def package(
         payload = {"DeepTutor/" + key: value for key, value in files.items()}
         payload.update({dest: files[src] for src, dest in COVERS.items() if src in files})
         payload.update(_samples(files[GENERATOR], work))
+        if HANDBOOK_FILES <= files.keys():
+            payload[HANDBOOK] = _handbook(root, files, work)
         if report is not None:
             payload[REPORT_NAME] = report
         payload["来源与修改说明.md"] = _provenance(commit, changes)

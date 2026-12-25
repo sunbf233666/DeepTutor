@@ -100,6 +100,9 @@ def repo(tmp_path, monkeypatch):
             **{name: b"private test sentinel" for name in EXCLUDED},
         },
     )
+    # The synthetic "new" modules are not executable course sources. Test
+    # the real isolated builder separately below, never execute the fixture.
+    monkeypatch.setattr(opc, "_handbook", lambda *args: b"<!doctype html><p>offline book</p>")
     monkeypatch.setattr(opc, "UPSTREAM", upstream)
     monkeypatch.setattr(opc, "ROOT", root)
     return root
@@ -110,6 +113,8 @@ def add_covers(root: Path):
         root,
         {
             ENTRY: "<!doctype html><p>数学家教</p>".encode(),
+            "docs-for-dev/math-tutor-references.zh-CN.md": "# 书目".encode(),
+            "scripts/resources/math_tutor_demo.zh-CN.html": b"<!doctype html>Demo",
             "docs-for-dev/math-tutor-creation.zh-CN.md": "# 创作过程".encode(),
             "docs-for-dev/math-tutor-submission.zh-CN.md": "# 使用说明".encode(),
             "docs-for-dev/math-tutor-description.zh-CN.txt": "介绍".encode(),
@@ -141,6 +146,7 @@ def test_reproduction_checks_every_entry_and_ignores_checkout_edits(repo, tmp_pa
     with ZipFile(first) as archive:
         names = archive.namelist()
         assert opc.REPORT_NAME not in names
+        assert b"offline book" in archive.read(opc.HANDBOOK)
         assert names == sorted(set(names))
         assert archive.testzip() is None
         assert all(i.date_time == (1980, 1, 1, 0, 0, 0) for i in archive.infolist())
@@ -307,3 +313,47 @@ def test_zip_limit_is_enforced_after_compression_and_before_publication(tmp_path
     monkeypatch.setattr(opc, "LIMIT", 50)
     with pytest.raises(opc.PackageError, match="压缩包超过"):
         opc._archive(tmp_path / "check.zip", "reference", {"sample": b"abc"}, {}, {})
+
+
+def test_real_course_viewer_is_generated_from_isolated_reviewed_inputs(tmp_path, monkeypatch):
+    from scripts import build_math_tutor_handbook as handbook
+
+    files = {
+        name: (opc.ROOT / name).read_bytes().replace(b"\r\n", b"\n") for name in opc.HANDBOOK_FILES
+    }
+    assert opc._digest(files) == opc.HANDBOOK_SHA256
+    altered = files | {opc.HANDBOOK_GENERATOR: b"raise AssertionError('untrusted')"}
+    with pytest.raises(opc.PackageError, match="手册生成器"):
+        opc._handbook(opc.ROOT, altered, tmp_path)
+    assert not list(tmp_path.iterdir())
+    if not (opc.ROOT / "web/node_modules/katex/dist/katex.min.js").is_file():
+        pytest.skip("install web dependencies to run the isolated offline viewer smoke test")
+    page = opc._handbook(opc.ROOT, files, tmp_path)
+    assert page == handbook.build_handbook()
+    assert b"data:font/woff2" in page and "二次错位相减".encode() in page
+    assert set(opc.HANDBOOK_FILES) <= opc.TUTOR
+    monkeypatch.setattr(opc, "KATEX_SHA256", "unreviewed")
+    with pytest.raises(opc.PackageError, match="KaTeX"):
+        opc._handbook(opc.ROOT, files, tmp_path)
+
+
+def test_submission_text_and_review_routes_are_current():
+    root = opc.ROOT
+    text = (
+        (root / "docs-for-dev/math-tutor-description.zh-CN.txt").read_text(encoding="utf-8").strip()
+    )
+    assert 350 <= len(text) <= 500 and len(text.split("\n\n")) == 3
+    for key in ["基于DeepTutor的AI家教", "用户自行配置大模型API", "240", "163", "小浣熊", "7:12"]:
+        assert key in text
+    readme = (root / "docs-for-dev/math-tutor-submission.zh-CN.md").read_text(encoding="utf-8")
+    for item in [
+        "高中数学复习手册.html",
+        "课程依据与参考书目.md",
+        "第一题待订正.jpg",
+        "配置大模型 API",
+        "6",
+        "39",
+        "52",
+        "独立",
+    ]:
+        assert item in readme
