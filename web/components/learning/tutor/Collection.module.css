@@ -20,6 +20,7 @@
 }
 
 .tabs {
+  flex-wrap: wrap;
   gap: 24px;
   border-bottom: 1px solid var(--line);
 }
@@ -146,6 +147,11 @@
   padding: 13px 0 8px;
 }
 
+.open > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .open strong {
   display: block;
   margin-top: 4px;
@@ -156,6 +162,14 @@
 
 .meta {
   gap: 2px 12px;
+}
+
+.challenge {
+  border-radius: 5px;
+  padding: 1px 7px;
+  font-weight: 650;
+  background: var(--warm);
+  color: var(--bronze);
 }
 
 .meta span:first-child,
@@ -220,5 +234,19 @@
 
   .meta {
     gap: 2px 7px;
+  }
+}
+
+@container collection (max-width: 365px) {
+  .tabs:has(> button:nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
+  }
+
+  .tabs button {
+    justify-content: center;
+    min-height: 36px;
+    padding: 5px 0;
   }
 }

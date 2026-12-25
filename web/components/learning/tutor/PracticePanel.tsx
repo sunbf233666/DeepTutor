@@ -25,7 +25,7 @@ import {
   ZoomIn,
 } from 'lucide-react'
 import { mathImageUrl } from '@/lib/practice-api'
-import { modelButton, modelIdentity } from './course'
+import { isChallenge, modelButton, modelIdentity } from './course'
 import type { Assessment, PracticePanelProps, TutorQuestion } from './types'
 import { useTutorDrafts, type TutorDrafts } from './useTutorDrafts'
 import { CorrectionPanel } from './CorrectionPanel'
@@ -34,12 +34,14 @@ import styles from './PracticePanel.module.css'
 
 const sourceLabels = {
   drill: '原创练习',
+  challenge: '进阶训练',
   curated: '精选真题',
   gaokao: '高考原卷',
   paper: '我的试卷',
 } as const
 const sources = Object.keys(sourceLabels) as (keyof typeof sourceLabels)[]
 function groupOf(q: TutorQuestion) {
+  if (isChallenge(q)) return 'challenge'
   return q.source === 'paper' && q.gaokao ? 'gaokao' : q.source
 }
 const verdicts = {
@@ -229,6 +231,7 @@ function Prompt({ question }: { question: TutorQuestion }) {
     <div className={styles.prompt}>
       <div className={styles.meta}>
         <strong>{question.kind}</strong>
+        {isChallenge(question) && <strong className={styles.challenge}>{'进阶'}</strong>}
         <span>{question.tags.join(' · ')}</span>
         {question.personal_key && <span>{'个人录入参考答案'}</span>}
       </div>

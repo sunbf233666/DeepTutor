@@ -169,6 +169,36 @@ it('has a usable empty state with an import action', () => {
   expect(props.onUploadPaper).toHaveBeenCalledOnce()
 })
 
+it('navigates challenges separately and keeps the original exercise draft', () => {
+  const tried = { ...fill, id: -641, title: '已练进阶题', text: '进阶题甲', tried: true }
+  const fresh = { ...fill, id: -652, title: '未练进阶题', text: '进阶题乙' }
+  const archive = { ...own, id: 55, gaokao: true }
+  const { props, update } = setup({ questions: [question, tried, fresh, exam, archive, own] })
+  change(steps(), '先算公差')
+  expect(button(/原创练习\s*1/)).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByText('进阶')).not.toBeInTheDocument()
+  fireEvent.click(button(/进阶训练\s*2/))
+  expect(props.onSelect).toHaveBeenLastCalledWith(fresh.id)
+  update({ activeId: fresh.id })
+  expect(button(/进阶训练/)).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText('进阶')).toBeVisible()
+  expect(screen.getByText(fresh.text)).toBeVisible()
+  expect(screen.getAllByRole('option')).toHaveLength(2)
+  expect(button('下一题')).toBeDisabled()
+  expect(steps()).toHaveValue('')
+  fireEvent.click(button('上一题'))
+  expect(props.onSelect).toHaveBeenLastCalledWith(tried.id)
+  update({ activeId: tried.id })
+  expect(button('上一题')).toBeDisabled()
+  fireEvent.click(button(/原创练习/))
+  expect(props.onSelect).toHaveBeenLastCalledWith(question.id)
+  update({ activeId: question.id })
+  expect(steps()).toHaveValue('先算公差')
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  update({ submitting: true })
+  expect(button(/进阶训练/)).toBeDisabled()
+})
+
 it('falls back to the question text and explains a failed crop', () => {
   setup({ activeId: exam.id, questions: [{ ...exam, text: '数列满足首项等于 5。' }] })
   fireEvent.error(screen.getByRole('img', { name: exam.title }))

@@ -15,6 +15,56 @@ function drag(lab: keyof typeof space, x: number, y: number, extra = 0) {
   return labs[lab].drag!.value(x, y, extra)
 }
 
+it('fits all six observations independently at each height and checks signed residuals', () => {
+  for (let a = -4; a <= 9; a += 0.5) {
+    const samples = [2, 3, 4, 5, 6, a]
+    // Raw sums give a separate check of the plot's centered-sums implementation.
+    const y = samples.reduce((s, v) => s + v, 0)
+    const yy = samples.reduce((s, v) => s + v * v, 0)
+    const xy = samples.reduce((s, v, i) => s + (i + 1) * v, 0)
+    const cross = 6 * xy - 21 * y
+    const slope = cross / (6 * 91 - 21 ** 2)
+    const intercept = (y - 21 * slope) / 6
+    const r = cross / Math.sqrt((6 * 91 - 21 ** 2) * (6 * yy - y * y))
+    for (let x = 1; x <= 6; x++) {
+      const [, facts] = space.regression.plot(a, x)
+      const predicted = intercept + slope * x
+      const lastNumber = (s: string) => Number(s.split(' ').at(-1))
+      expect(Number(facts[0].split(' ')[3])).toBeCloseTo(r, 3)
+      expect(lastNumber(facts[1])).toBeCloseTo(slope, 3)
+      expect(lastNumber(facts[2])).toBeCloseTo(intercept, 3)
+      expect(lastNumber(facts[3])).toBeCloseTo(predicted, 3)
+      expect(lastNumber(facts[4])).toBeCloseTo(samples[x - 1] - predicted, 3)
+      expect(space.regression.steps(a, x).join()).not.toMatch(/NaN|Infinity|undefined/)
+    }
+  }
+  expect(draw('regression', 0, 6).facts[0]).toContain('零线性相关')
+  expect(draw('regression', 7, 6).facts[0]).toContain('1 · 正相关')
+  expect(draw('regression', -4, 6).facts[0]).toContain('负相关')
+})
+
+it('checks all tree leaves, marginal and posterior against 400 equally weighted tickets', () => {
+  for (let a = 0; a <= 100; a += 5) {
+    for (let blue = 0; blue <= 100; blue += 5) {
+      const [chart, facts] = space.eventTree.plot(a, blue)
+      const left = (a / 5) * (blue / 5)
+      const right = (20 - a / 5) * 5
+      const count = left + right
+      const svg = renderToStaticMarkup(<svg>{chart}</svg>)
+      const leaves = [...svg.matchAll(/x="343"[^>]*>([\d.]+)%<\/text>/g)].map(m => Number(m[1]) * 4)
+      expect(leaves).toEqual([left, a * 4 - left, right, 400 - a * 4 - right])
+      expect(facts[2]).toBe('P(蓝) = ' + count / 4 + '%')
+      if (count === 0) expect(facts[3]).toContain('无定义')
+      else
+        // Compare hundredths of a percent as integers, including exact rounding ties.
+        expect(Number(facts[3].split('≈ ')[1].replace('%', ''))).toBe(
+          Math.round((10000 * left) / count) / 100
+        )
+      expect(space.eventTree.steps(a, blue).join()).not.toMatch(/NaN|Infinity|undefined/)
+    }
+  }
+})
+
 it.each(Object.keys(space))('keeps %s finite and interactive across both controls', name => {
   const { dial, second, plot, drag } = labs[name]
   expect(drag).toBeDefined()

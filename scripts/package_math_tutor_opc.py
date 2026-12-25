@@ -47,12 +47,13 @@ HANDBOOK_FILES = {
         for module in """exam_schema tutor_coach tutor_guide_types tutor_guides
         tutor_guides_conics tutor_guides_sequences tutor_guides_advanced tutor_guides_core
         tutor_guides_required_one tutor_guides_required_two tutor_guides_elective
+        tutor_challenges tutor_challenge_functions tutor_challenge_vectors tutor_challenge_elective
         tutor_method_drills tutor_drills tutor_mandatory_drills tutor_review_drills tutor_lessons
         tutor_workings_core tutor_workings_advanced tutor_workings_reviewed
         tutor_repairs_core tutor_repairs_advanced tutor_repairs_focus""".split()
     ),
 }
-HANDBOOK_SHA256 = "13cea36c6d720f335a67911b9aa4c2bb44b4b1bfe697e8a338f007c311b1418e"
+HANDBOOK_SHA256 = "f6bd1fe5baca71ad6cf6999aa1f1934b1410f002f62f3a1cf723c9e59e7c5db0"
 KATEX_SHA256 = "3d6c2bc1889f3ce4791fec1ff49667fa9239eece3c4f8ff99e557e28713531b6"
 
 REPORT_NAME = "小浣熊创作记录/公交时刻表里的等差数列.png"
@@ -155,6 +156,7 @@ TUTOR.update(
 TUTOR.update(
     "tests/unit/test_tutor_" + name + ".py"
     for name in """bank coach conflicts corrections dialogue drills guides lessons mandatory_drills readings
+    challenge_functions challenge_vectors challenge_elective
     registration review_drills runtime vault guides_required_one guides_required_two guides_elective
     evidence_advanced evidence_core workings_core workings_advanced workings_reviewed uploaded_repairs""".split()
 )

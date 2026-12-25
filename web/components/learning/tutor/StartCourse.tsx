@@ -15,14 +15,14 @@ function gradeIn(goal: string) {
 }
 const examples = {
   高一: [
-    ['函数单调性', '我读高一，想复习函数单调性', '函数'],
+    ['三角函数图象', '我读高一，想学画三角函数图象', '三角函数'],
     ['向量夹角', '高一，想学会求向量夹角', '向量'],
     ['分段函数', '我上高一，想搞懂分段函数的边界', '函数'],
   ],
   高二: [
-    ['等差数列', '我是高二学生，想学等差数列', '数列'],
-    ['椭圆标准方程', '我上高二，想弄懂椭圆标准方程', '圆锥曲线'],
-    ['导数与单调性', '高二，想用导数判断函数的单调性', '导数'],
+    ['条件概率', '我读高二，想用掷骰子理解条件概率', '概率'],
+    ['空间距离', '高二，想用点到平面的例子理解空间距离', '立体几何'],
+    ['导数与单调性', '高二，想弄懂导数与单调性的关系', '导数'],
   ],
   高三: [
     ['百分位数', '我读高三，想复习百分位数', '统计'],
@@ -90,7 +90,12 @@ function CoverArt() {
   )
 }
 
-function SampleArt({ title }: { title: string }) {
+// One period, with the zeros and both turning points on the sample grid.
+const sine = Array.from({ length: 65 }, (_, i) =>
+  [8 + (80 * i) / 64, (31 - 21 * Math.sin((i * Math.PI) / 32)).toFixed(2)].join(',')
+).join(' ')
+
+function SampleArt({ title }: { title: (typeof examples)[keyof typeof examples][number][0] }) {
   return (
     <svg
       viewBox="0 0 96 62"
@@ -101,11 +106,13 @@ function SampleArt({ title }: { title: string }) {
       strokeWidth="1.7"
       aria-hidden
     >
-      {title === '函数单调性' && (
+      {title === '三角函数图象' && (
         <>
-          <path d="M4 43H92M48 4V58" opacity=".4" />
-          <path d="M8 7Q48 95 88 7" strokeWidth="2.4" />
-          <path d="M48 51 Q68 51 88 7 M80 11 88 7 89 16" stroke="var(--citrus)" strokeWidth="2.4" />
+          <path d="M2 31H94M8 3V59" opacity=".5" />
+          <path d="M28 31V10M68 31V52" strokeDasharray="3 3" opacity=".45" />
+          <polyline points={sine} strokeWidth="2.4" />
+          <circle cx="28" cy="10" r="3.5" fill="var(--citrus)" stroke="none" />
+          <circle cx="68" cy="52" r="3.5" fill="var(--citrus)" stroke="none" />
         </>
       )}
       {title === '向量夹角' && (
@@ -122,7 +129,43 @@ function SampleArt({ title }: { title: string }) {
           <circle cx="46" cy="34" r="3.5" stroke="none" fill="var(--citrus)" />
         </>
       )}
-      {(title === '等差数列' || title === '百分位数') &&
+      {title === '条件概率' && (
+        <>
+          {/* The lower row is the event “even”, with 4 and 6 highlighted. */}
+          <rect x="5" y="31" width="86" height="28" rx="9" />
+          {[1, 3, 5, 2, 4, 6].map((n, i) => (
+            <g key={n} transform={`translate(${20 + (i % 3) * 28} ${n % 2 ? 15 : 45})`}>
+              <circle
+                r="10"
+                stroke="none"
+                fill={n === 4 || n === 6 ? 'var(--citrus)' : 'currentColor'}
+                opacity={n % 2 ? 0.12 : n === 2 ? 0.2 : 1}
+              />
+              <text
+                y="5"
+                textAnchor="middle"
+                fontSize="14"
+                fontWeight="600"
+                stroke="none"
+                fill={n === 4 || n === 6 ? '#142821' : 'currentColor'}
+              >
+                {n}
+              </text>
+            </g>
+          ))}
+        </>
+      )}
+      {title === '空间距离' && (
+        <>
+          <path d="M3 54 26 30H93L70 54Z" fill="currentColor" fillOpacity=".08" />
+          <path d="M13 44H80M48 7 18 44" strokeDasharray="4 3" opacity=".55" />
+          <path d="M48 7V44" stroke="var(--citrus)" strokeWidth="3" />
+          <path d="M48 36H56V44" />
+          <circle cx="48" cy="7" r="3.5" fill="currentColor" />
+          <circle cx="48" cy="44" r="2.5" fill="var(--citrus)" stroke="none" />
+        </>
+      )}
+      {title === '百分位数' &&
         [0, 1, 2, 3, 4].map(n => (
           <rect
             key={n}
@@ -147,10 +190,19 @@ function SampleArt({ title }: { title: string }) {
       )}
       {title.startsWith('导数') && (
         <>
-          <path d="M0 40H94M40 2v56" opacity=".5" />
-          <path d="M5 53 Q28 -24 48 26 T90 6" strokeWidth="2.3" />
-          <path d="M32 4 76 59" stroke="var(--citrus)" />
-          <circle cx="48" cy="24" r="3.5" stroke="none" fill="var(--citrus)" />
+          <path d="M2 31H94M48 2v56" opacity=".4" />
+          <path d="M8 10Q48 90 88 10" strokeWidth="2.3" />
+          {title === '导数与单调性' ? (
+            <>
+              <path d="M50 58 92 16" stroke="var(--citrus)" strokeWidth="2.3" />
+              <circle cx="68" cy="40" r="3.5" stroke="none" fill="var(--citrus)" />
+            </>
+          ) : (
+            <>
+              <path d="M15 50H81" stroke="var(--citrus)" strokeWidth="2.3" />
+              <circle cx="48" cy="50" r="3.5" stroke="none" fill="var(--citrus)" />
+            </>
+          )}
         </>
       )}
     </svg>

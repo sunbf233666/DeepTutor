@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { Collection } from '@/components/learning/tutor/Collection'
-import type { Topic } from '@/components/learning/tutor/course'
+import { isChallenge, type Topic } from '@/components/learning/tutor/course'
 import type { TutorQuestion } from '@/components/learning/tutor/types'
 
 const first: Topic = {
@@ -137,4 +137,53 @@ it('keeps large collections compact and restarts the result window on search', (
   expect(screen.getAllByRole('listitem')).toHaveLength(13)
   search('等差')
   expect(screen.getAllByRole('listitem')).toHaveLength(10)
+})
+
+it('reserves exactly the three published ID blocks for original challenges', () => {
+  const ids = Array.from({ length: 60 }, (_, i) => -(600 + i))
+  const expected = [601, 621, 641].flatMap(start =>
+    Array.from({ length: 12 }, (_, i) => -(start + i))
+  )
+  expect(ids.filter(id => isChallenge({ id, source: 'drill' }))).toEqual(expected)
+  for (const id of expected) {
+    expect(isChallenge({ id, source: 'curated' })).toBe(false)
+    expect(isChallenge({ id, source: 'paper' })).toBe(false)
+    expect(isChallenge({ id: -id, source: 'drill' })).toBe(false)
+  }
+})
+
+it('intersects challenge, grade, chapter, topic, weak and untried filters', () => {
+  const practice = setup(false, [
+    ...items,
+    { ...drill, id: -601, title: '年级外的题', tags: ['对数函数'] },
+    { ...drill, id: -641, title: '数列综合', tags: ['等差数列', '数列通项'] },
+    { ...drill, id: -642, title: '跨章求和', tags: ['切线方程', '前n项和'], tried: true },
+    { ...drill, id: -643, title: '切线综合', tags: ['切线方程'] },
+  ])
+  expect(button(/^全部/)).toHaveTextContent('6')
+  expect(button(/^原创训练/)).toHaveTextContent('2')
+  expect(button(/^进阶训练/)).toHaveTextContent('3')
+  expect(screen.getAllByText('进阶')).toHaveLength(3)
+  expect(screen.queryByText('年级外的题')).not.toBeInTheDocument()
+  fireEvent.click(button(/^进阶训练/))
+  expect(button(/^进阶训练/)).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('status')).toHaveTextContent('共 3 题')
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '选择性必修第二册 · 数列' } })
+  expect(screen.getByRole('status')).toHaveTextContent('共 2 题')
+  fireEvent.click(button(/^跨章求和/))
+  expect(practice).toHaveBeenLastCalledWith('前n项和', -642)
+  fireEvent.click(button(/^薄弱 2/))
+  fireEvent.click(button(/^未练 1/))
+  expect(screen.getByRole('status')).toHaveTextContent('共 1 题')
+  fireEvent.click(button(/^数列综合 · 进阶训练/))
+  expect(practice).toHaveBeenLastCalledWith('数列通项', -641)
+  fireEvent.click(button(/^清除筛选/))
+  expect(screen.getByRole('status')).toHaveTextContent('共 6 题')
+  search('进阶 数列通项')
+  fireEvent.click(button(/^数列综合/))
+  expect(practice).toHaveBeenLastCalledWith('数列通项', -641)
+  search('')
+  fireEvent.click(button(/^原创训练/))
+  expect(screen.getByRole('status')).toHaveTextContent('共 2 题')
+  expect(screen.queryByText('进阶')).not.toBeInTheDocument()
 })

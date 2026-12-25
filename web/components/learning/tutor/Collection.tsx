@@ -2,11 +2,16 @@
 
 import { useState } from 'react'
 import { ArrowRight, Check, ChevronDown, Search } from 'lucide-react'
-import type { Topic } from './course'
+import { isChallenge, type Topic } from './course'
 import type { TutorQuestion } from './types'
 import s from './Collection.module.css'
 
-const sources = { all: '全部', drill: '原创训练', curated: '精选真题' } as const
+const sources = {
+  all: '全部',
+  drill: '原创训练',
+  challenge: '进阶训练',
+  curated: '精选真题',
+} as const
 const labels = {
   collection: '按知识点选题',
   source: '题目来源',
@@ -45,23 +50,31 @@ export function Collection({
   const questions = items.flatMap(q => {
     if (q.source === 'paper') return []
     const tags = q.tags.map(tag => lookup.get(tag)).filter((t): t is Topic => !!t)
-    return tags.length ? [{ q, tags }] : []
+    const group = isChallenge(q) ? ('challenge' as const) : q.source
+    return tags.length ? [{ q, tags, group }] : []
   })
   const available = new Set(questions.flatMap(({ tags }) => tags.map(t => t.name)))
   const chapters = new Set(topics.filter(t => available.has(t.name)).map(chapterOf))
   const words = query.trim().split(/\s+/).map(normalize).filter(Boolean)
-  const matches = questions.flatMap(({ q, tags }) => {
-    if (source !== 'all' && source !== q.source) return []
+  const matches = questions.flatMap(({ q, tags, group }) => {
+    if (source !== 'all' && source !== group) return []
     const inChapter = tags.filter(t => !chapter || chapterOf(t) === chapter)
     if (!inChapter.length) return []
     const text = normalize(
-      [origin(q), q.kind, q.title, q.text, ...tags.flatMap(t => [t.name, chapterOf(t)])].join(' ')
+      [
+        origin(q),
+        sources[group],
+        q.kind,
+        q.title,
+        q.text,
+        ...tags.flatMap(t => [t.name, chapterOf(t)]),
+      ].join(' ')
     )
     if (!words.every(word => text.includes(word))) return []
     const weakest = inChapter.filter(weak).sort((a, b) => (a.mastery ?? 0) - (b.mastery ?? 0))[0]
     const searched = inChapter.find(t => words.some(word => normalize(t.name).includes(word)))
     const target = missing && weakest ? weakest : (searched ?? inChapter[0])
-    return [{ q, tags, target, weakest }]
+    return [{ q, tags, target, weakest, group }]
   })
   const visible = matches
     .filter(({ q, weakest }) => (!fresh || !q.tried) && (!missing || weakest))
@@ -83,20 +96,24 @@ export function Collection({
   return (
     <section className={s.collection} aria-label={labels.collection} aria-busy={busy}>
       <div className={s.tabs} role="group" aria-label={labels.source}>
-        {(Object.keys(sources) as (keyof typeof sources)[]).map(key => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={source === key}
-            onClick={() => {
-              setSource(key)
-              setLimit(batch)
-            }}
-          >
-            {sources[key]}
-            <span>{questions.filter(({ q }) => key === 'all' || q.source === key).length}</span>
-          </button>
-        ))}
+        {(Object.keys(sources) as (keyof typeof sources)[]).map(key => {
+          const count = questions.filter(({ group }) => key === 'all' || group === key).length
+          if (key === 'challenge' && !count && source !== key) return null
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={source === key}
+              onClick={() => {
+                setSource(key)
+                setLimit(batch)
+              }}
+            >
+              {sources[key]}
+              <span>{count}</span>
+            </button>
+          )
+        })}
       </div>
       <div className={s.fields}>
         <label className={s.search}>
@@ -166,7 +183,7 @@ export function Collection({
         </p>
       )}
       <ol className={s.list}>
-        {visible.slice(0, limit).map(({ q, tags, target }) => {
+        {visible.slice(0, limit).map(({ q, tags, target, group }) => {
           // Extracted paper text can lose superscripts and fraction bars.
           // Show a short topic heading for long OCR stems. The exercise opens the original crop.
           const title =
@@ -183,11 +200,18 @@ export function Collection({
                 className={s.open}
                 disabled={busy}
                 onClick={() => onPractice(target.name, q.id)}
-                aria-label={title + ' · ' + origin(q) + ' · 练习' + target.name}
+                aria-label={
+                  title +
+                  ' · ' +
+                  (group === 'challenge' ? sources.challenge : origin(q)) +
+                  ' · 练习' +
+                  target.name
+                }
               >
                 <span>
                   <span className={s.meta}>
                     <span>{origin(q)}</span>
+                    {group === 'challenge' && <span className={s.challenge}>{'进阶'}</span>}
                     <span>{q.kind}</span>
                     <span>{q.tried ? '已练' : '未练'}</span>
                   </span>

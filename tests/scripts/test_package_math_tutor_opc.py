@@ -350,7 +350,7 @@ def test_submission_text_and_review_routes_are_current():
         (root / "docs-for-dev/math-tutor-description.zh-CN.txt").read_text(encoding="utf-8").strip()
     )
     assert 350 <= len(text) <= 500 and len(text.split("\n\n")) == 3
-    for key in ["基于DeepTutor的AI家教", "用户自行配置大模型API", "240", "163", "小浣熊", "7:12"]:
+    for key in ["基于DeepTutor的AI家教", "用户自行配置大模型API", "550", "199", "小浣熊", "7:12"]:
         assert key in text
     readme = (root / "docs-for-dev/math-tutor-submission.zh-CN.md").read_text(encoding="utf-8")
     for item in [

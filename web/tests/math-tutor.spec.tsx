@@ -121,9 +121,10 @@ it('builds a course from a sentence, links the right page and preserves workspac
   state = { bank, model, profile: null }
   render(<TutorPage />)
   await screen.findByText('生成学习地图')
-  fireEvent.click(screen.getByRole('button', { name: /圆锥曲线\s*椭圆标准方程/ }))
   const input = screen.getByLabelText('说说你的年级和学习目标')
-  expect(input).toHaveValue('我上高二，想弄懂椭圆标准方程')
+  expect(input).toHaveAttribute('placeholder', '我读高二，想用掷骰子理解条件概率')
+  fireEvent.click(screen.getByRole('button', { name: /立体几何\s*空间距离/ }))
+  expect(input).toHaveValue('高二，想用点到平面的例子理解空间距离')
   fireEvent.change(input, { target: { value: '高二复习等差数列' } })
   click('生成学习地图')
   await screen.findByText('相邻两项的差相等')
@@ -135,6 +136,45 @@ it('builds a course from a sentence, links the right page and preserves workspac
   expect(screen.getByRole('button', { name: '重置' })).toBeVisible()
   expect(new URLSearchParams(location.search).get('dt_workspace')).toBe('class')
   expect(screen.getByLabelText('公差 d')).toHaveValue('3')
+})
+it('offers three chapters per grade and submits the selected topic by default', async () => {
+  state = { bank, model, profile: null }
+  render(<TutorPage />)
+  const input = await screen.findByLabelText<HTMLInputElement>('说说你的年级和学习目标')
+  for (const [grade, examples] of [
+    ['高一', ['三角函数图象', '向量夹角', '分段函数']],
+    ['高三', ['百分位数', '椭圆标准方程', '导数与最值']],
+    ['高二', ['条件概率', '空间距离', '导数与单调性']],
+  ] as const) {
+    click(grade)
+    expect(btn(grade)).toHaveAttribute('aria-pressed', 'true')
+    const chapters = new Set<string>()
+    for (const title of examples) {
+      const card = screen.getByRole('button', { name: new RegExp(title) })
+      chapters.add(card.querySelector('small')!.textContent!)
+      fireEvent.click(card)
+      expect(card).toHaveAttribute('aria-pressed', 'true')
+      expect(input.value).toContain(grade)
+      expect(input.value).toContain(title)
+    }
+    expect(chapters.size).toBe(3)
+  }
+  fireEvent.change(input, { target: { value: '' } })
+  click('生成学习地图')
+  await screen.findByText('知识卡')
+  expect(api.createCourse).toHaveBeenCalledExactlyOnceWith('高二，想弄懂导数与单调性的关系')
+})
+it('accepts the existing grade-two arithmetic sequence demonstration verbatim', async () => {
+  state = { bank, model, profile: null }
+  render(<TutorPage />)
+  const input = await screen.findByLabelText('说说你的年级和学习目标')
+  click('高一')
+  const goal = '我是高二学生，想学等差数列'
+  fireEvent.change(input, { target: { value: goal } })
+  expect(btn('高二')).toHaveAttribute('aria-pressed', 'true')
+  click('生成学习地图')
+  await screen.findByText('知识卡')
+  expect(api.createCourse).toHaveBeenCalledExactlyOnceWith(goal)
 })
 it('shows the active provider and keeps every starter example within the chosen grade', async () => {
   state = { bank, model, profile: null }
@@ -546,6 +586,36 @@ it('opens a selected practice question from the reviewed collection', async () =
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(screen.getByText('模拟题干')).toBeVisible()
   expect(api.getCourse).toHaveBeenLastCalledWith('等差数列')
+})
+it('opens the chosen challenge in its own practice group and restores it from the URL', async () => {
+  const challenge = {
+    ...q,
+    id: -641,
+    title: '多步求和',
+    text: '请写出求和过程。',
+    kind: '填空题',
+    tags: [...q.tags],
+    options: [],
+  }
+  const course = example()
+  state = {
+    ...course,
+    questions: [...course.questions, challenge],
+    collection: [...course.collection, challenge],
+  }
+  const view = render(<TutorPage />)
+  await screen.findByText('知识卡')
+  click('精选题库')
+  const dialog = within(screen.getByRole('dialog'))
+  fireEvent.click(dialog.getByRole('button', { name: /^进阶训练/ }))
+  fireEvent.click(dialog.getByRole('button', { name: /多步求和 · 进阶训练/ }))
+  expect(await screen.findByText(challenge.text)).toBeVisible()
+  expect(screen.getByRole('combobox', { name: '切换练习题' })).toHaveValue('-641')
+  expect(new URLSearchParams(location.search).get('question')).toBe('-641')
+  view.unmount()
+  render(<TutorPage />)
+  expect(await screen.findByText(challenge.text)).toBeVisible()
+  expect(screen.getByRole('button', { name: /进阶训练/ })).toHaveAttribute('aria-pressed', 'true')
 })
 it('searches a chapter and routes from a paper to the matching question', async () => {
   render(<TutorPage />)

@@ -7,7 +7,76 @@ const wave = (phase: number) =>
   curve(-180, 180, x => [waveX(x), 108 - 51 * Math.sin(angle(2 * x + phase))])
 const referenceWave = wave(0)
 
+const powerX = (x: number) => 30 + 150 * x
+const powerY = (y: number) => 170 - 37 * y
+const powers = [
+  { label: 'x²', color: trace, f: (x: number) => x * x, start: 0, dash: undefined },
+  { label: '√x', color: hot, f: Math.sqrt, start: 0, dash: '6 3' },
+  { label: '1/x', color: ink, f: (x: number) => 1 / x, start: 0.25, dash: '2 4' },
+].map(p => ({
+  ...p,
+  path: curve(p.start, 2, x => [powerX(x), powerY(p.f(x))]),
+}))
+
 export const functions = {
+  powerOrder: {
+    title: '跨过 1，三个幂的大小怎样变化？',
+    prompt:
+      '沿横轴移动正数 x，比较平方、平方根和倒数的高度。先试 0.5，再试 1 和 2。这里固定同一个正底数，只有底数大于 1 时，指数越大幂才越大。',
+    dial: { label: '正底数 x', min: 0.5, max: 2, step: 0.05, start: 0.75 },
+    drag: { axis: 'x', value: x => (x - 30) / 150 },
+    plot(x) {
+      return [
+        <>
+          <path d="M30 12V170H380" stroke={ink} strokeWidth={1.5} />
+          <path d="M30 133H330 M180 170V22" stroke={ink} opacity={0.32} strokeDasharray="5 5" />
+          {[1, 2, 3, 4].map(y => (
+            <Label key={y} x={14} y={powerY(y) + 5} text={y} />
+          ))}
+          {[0, 0.5, 1, 1.5, 2].map(v => (
+            <Label key={v} x={powerX(v)} y={189} text={v} />
+          ))}
+          <Label x={382} y={188} text="x" />
+          {powers.map(p => (
+            <g key={p.label}>
+              <polyline
+                points={p.path}
+                stroke={p.color}
+                strokeWidth={2.6}
+                strokeDasharray={p.dash}
+              />
+              <Label x={349} anchor="start" y={powerY(p.f(2)) + 5} text={p.label} color={p.color} />
+            </g>
+          ))}
+          <path d={'M' + powerX(x) + ' 15V170'} stroke={hot} strokeWidth={1.4} opacity={0.75} />
+          {powers.map(p => (
+            <Dot key={p.label} x={powerX(x)} y={powerY(p.f(x))} color={p.color} />
+          ))}
+        </>,
+        [
+          x < 1 ? 'x² < √x < 1 < 1/x' : x > 1 ? '1/x < 1 < √x < x²' : 'x² = √x = 1/x = 1',
+          ...powers.map(p => p.label + ' ≈ ' + fmt(p.f(x), 3)),
+        ],
+      ]
+    },
+    steps(x) {
+      return [
+        '把三个幂的指数分别写成 2、1/2 和 −1。按指数从小到大排列，−1 < 1/2 < 2。',
+        x === 1
+          ? '底数为 1，三个点都落在 (1, 1)。'
+          : x < 1
+            ? '底数 ' + x + ' 在 0 与 1 之间，指数增加时，幂反而减小。'
+            : '底数 ' + x + ' 大于 1，指数增加时，幂也增大。',
+        '分别计算，平方为 ' +
+          fmt(x * x, 4) +
+          '，平方根约为 ' +
+          fmt(Math.sqrt(x), 3) +
+          '，倒数约为 ' +
+          fmt(1 / x, 3) +
+          '。图中只比较正数，0 没有倒数。',
+      ]
+    },
+  },
   piecewiseChain: {
     title: '分段求值，再送进下一层',
     prompt:

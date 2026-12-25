@@ -1,5 +1,15 @@
 import type { Assessment, CheckSummary, Recommendation, TutorModel, TutorQuestion } from './types'
 
+// These are the three published blocks of original challenge exercises.
+// Leave the gaps and questions from other sources in their existing groups.
+export function isChallenge({ source, id }: Pick<TutorQuestion, 'source' | 'id'>) {
+  return (
+    source === 'drill' &&
+    Number.isInteger(id) &&
+    ((id >= -612 && id <= -601) || (id >= -632 && id <= -621) || (id >= -652 && id <= -641))
+  )
+}
+
 export function methodKey(value: string) {
   return value
     .normalize('NFKC')

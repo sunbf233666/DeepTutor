@@ -360,6 +360,7 @@
 }
 .goalForm {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 13px;
 }
 .fieldLabel {
@@ -441,6 +442,7 @@
   margin-top: 5px;
 }
 .examples button {
+  min-width: 0;
   border: 1px solid var(--line);
   background: var(--field);
   border-radius: 14px;
@@ -468,6 +470,9 @@
 .next > span {
   display: grid;
   gap: 3px;
+}
+.examples span {
+  min-width: 0;
 }
 .examples small {
   color: var(--tutor-muted);
@@ -1078,13 +1083,13 @@
     display: none;
   }
   .composer input {
-    height: 35px;
-    font-size: 14px;
+    height: 38px;
+    font-size: 16px;
     padding: 0 4px;
     flex-basis: 100%;
   }
   .examples {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .examples button {

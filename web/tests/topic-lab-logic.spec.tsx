@@ -5,6 +5,22 @@ import type { Dial, Experiment } from '@/components/learning/tutor/TopicLabPlots
 
 const labs: Record<string, Experiment> = logic
 const facts = (key: keyof typeof logic, x: number, y = 0) => labs[key].plot(x, y)[1]
+
+it('reverses power comparisons across one without evaluating the reciprocal at zero', () => {
+  for (let i = 10; i <= 40; i++) {
+    const x = i / 20
+    const [order, ...values] = facts('powerOrder', x)
+    expect(order).toBe(
+      i < 20 ? 'x² < √x < 1 < 1/x' : i > 20 ? '1/x < 1 < √x < x²' : 'x² = √x = 1/x = 1'
+    )
+    values.forEach((s, index) => {
+      const actual = Number(s.split('≈ ')[1])
+      expect(Math.abs(actual - x ** [2, 0.5, -1][index])).toBeLessThanOrEqual(0.0005000001)
+    })
+    expect(logic.powerOrder.drag.value(30 + 150 * x)).toBeCloseTo(x)
+    expect(logic.powerOrder.steps(x).join()).not.toMatch(/NaN|Infinity|undefined/)
+  }
+})
 const positions = (dial: Dial) =>
   Array.from({ length: 1 + Math.round((dial.max - dial.min) / dial.step) }, (_, i) =>
     Number((dial.min + i * dial.step).toFixed(6))

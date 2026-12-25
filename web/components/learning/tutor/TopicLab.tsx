@@ -21,6 +21,20 @@ const experiments: Record<string, Experiment> = {
   ...space,
 }
 
+// Keep the original lab as the first choice. Only opt in to a second graphic
+// for the exact course + topic pair; never route arbitrary student text.
+function companion(lab: string, topic: string) {
+  if (lab === 'conditional') {
+    if (topic === '列联表') return ['分类数据', '散点与回归', 'regression'] as const
+    if (topic === '条件概率' || topic === '全概率公式')
+      return ['分组比例', '概率树', 'eventTree'] as const
+  }
+  if (lab === 'quadratic' && topic === '函数单调性')
+    return ['二次函数', '幂函数比较', 'powerOrder'] as const
+  if (lab === 'exponential' && topic === '指数运算')
+    return ['指数与对数', '幂函数比较', 'powerOrder'] as const
+}
+
 export function TopicLab({
   lab,
   topic,
@@ -31,8 +45,44 @@ export function TopicLab({
   language?: string
 }) {
   if (!Object.hasOwn(experiments, lab)) return null
+  const choice = companion(lab, topic)
+  const key = lab + '/' + topic
+  return choice ? (
+    <LabChoice key={key} lab={lab} choice={choice} topic={topic} language={language} />
+  ) : (
+    <Lab key={key} experiment={experiments[lab]} topic={topic} language={language} />
+  )
+}
+
+function LabChoice({
+  lab,
+  topic,
+  choice,
+  language,
+}: {
+  lab: string
+  topic: string
+  choice: NonNullable<ReturnType<typeof companion>>
+  language?: string
+}) {
+  const [selected, setSelected] = useState(lab)
   return (
-    <Lab key={lab + '/' + topic} experiment={experiments[lab]} topic={topic} language={language} />
+    <>
+      <div role="group" aria-label={topic + '互动实验'} className="mb-2 flex flex-wrap gap-1.5">
+        {[lab, choice[2]].map((id, index) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={id === selected}
+            className="min-h-9 rounded-lg border border-teal-700/20 px-3 text-xs font-medium text-teal-900 aria-pressed:bg-teal-800 aria-pressed:text-white dark:border-teal-200/20 dark:text-teal-100 dark:aria-pressed:bg-teal-300 dark:aria-pressed:text-teal-950"
+            onClick={() => setSelected(id)}
+          >
+            {choice[index]}
+          </button>
+        ))}
+      </div>
+      <Lab key={selected} experiment={experiments[selected]} topic={topic} language={language} />
+    </>
   )
 }
 
@@ -224,6 +274,16 @@ function Lab({
       )}
       <figcaption className="mt-1.5 text-xs leading-relaxed text-teal-900/85 dark:text-teal-100/80">
         {prompt}
+        {experiment.steps && (
+          <details className="mt-2">
+            <summary className="cursor-pointer py-1 font-medium">跟着当前数值算一遍</summary>
+            <ol className="list-decimal space-y-1 pl-5 tabular-nums">
+              {experiment.steps(value, extra).map((step, index) => (
+                <li key={index}>{step}</li>
+              ))}
+            </ol>
+          </details>
+        )}
       </figcaption>
     </figure>
   )

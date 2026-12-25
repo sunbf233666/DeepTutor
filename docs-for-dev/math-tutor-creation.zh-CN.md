@@ -51,4 +51,4 @@
 
 公交题位于离线演示源码 `DeepTutor/examples/math-tutor-opc/index.html`。搜索 `busLab` 可定位交互区，`drawBus` 绘制两条时间轴，`checkPanel` 处理订正与换题，`followUp` 推荐后续练习，`markdown` 生成笔记。源码版的实时诊断和答疑使用用户自行配置的大模型 API。
 
-安装前端依赖后，在 `DeepTutor` 目录执行 `node --test web/tests/math-tutor-opc.test.mjs`，可复测离线页的 13 道题、时间轴、错步订正、同法换题、补讲和笔记导出。
+安装前端依赖后，在 `DeepTutor` 目录执行 `node --test web/tests/math-tutor-opc.test.mjs`，可复测小型源码模板的 13 道题、时间轴、错步订正、同法换题、补讲和笔记导出。

@@ -22,6 +22,7 @@ export type Experiment = {
     second?: { hit: (x: number, y: number, extra: number) => boolean; value: (x: number) => number }
   }
   plot: (value: number, extra: number) => [ReactElement, string[]]
+  steps?: (value: number, extra: number) => string[]
 }
 
 export const ink = 'var(--lab-ink)'

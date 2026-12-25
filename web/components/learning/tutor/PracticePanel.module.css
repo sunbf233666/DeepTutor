@@ -213,6 +213,7 @@
 }
 
 .meta {
+  flex-wrap: wrap;
   margin-bottom: 8px;
 }
 
@@ -222,6 +223,11 @@
   background: var(--soft);
   padding: 1px 7px;
   border-radius: 5px;
+}
+
+.meta .challenge {
+  color: var(--orange);
+  background: var(--warm);
 }
 
 .prompt p {
@@ -552,6 +558,9 @@
   }
   .sources:has(> button:nth-child(4)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sources > button:nth-child(5) {
+    grid-column: 1 / -1;
   }
   .sources button {
     padding-inline: 4px;

@@ -28,7 +28,286 @@ const trialStep = 324 / (trials.length - 1)
 const trialX = (i: number) => 48 + trialStep * i
 const trialY = (frequency: number) => 162 - 132 * frequency
 
+const plotX = (x: number) => 43 + 49 * x
+const plotY = (y: number) => 117 - 10 * y
+
+// Five points on y = x + 1. Only the last observation can move vertically.
+// Picking any observation changes the residual, never the fitted sample.
+function fit(last: number, selected: number) {
+  const values = [2, 3, 4, 5, 6, last]
+  const meanX = (1 + values.length) / 2
+  const meanY = values.reduce((a, b) => a + b) / values.length
+  let xx = 0,
+    yy = 0,
+    xy = 0
+  values.forEach((y, i) => {
+    const u = i + 1 - meanX
+    const v = y - meanY
+    xx += u ** 2
+    yy += v ** 2
+    xy += u * v
+  })
+  const slope = xy / xx
+  const intercept = meanY - slope * meanX
+  const r = xy / Math.sqrt(xx * yy)
+  const predicted = intercept + slope * selected
+  const actual = values[selected - 1]
+  const residual = actual - predicted
+  return { values, meanX, meanY, xx, yy, xy, slope, intercept, r, predicted, actual, residual }
+}
+
+function regressionPlot(last: number, selected: number): ReturnType<Experiment['plot']> {
+  const { values, xy, slope, intercept, r, predicted, actual, residual } = fit(last, selected)
+  const px = plotX(selected)
+  const py = plotY(predicted)
+  const direction = Math.abs(xy) < 1e-10 ? '零线性相关' : r < 0 ? '负相关' : '正相关'
+  return [
+    <>
+      {[-4, 0, 4, 8].map(y => (
+        <g key={y}>
+          <path d={'M43 ' + plotY(y) + 'H371'} stroke={ink} opacity={y === 0 ? 0.5 : 0.14} />
+          <Label x={27} y={plotY(y) + 5} anchor="end" text={y} />
+        </g>
+      ))}
+      <path d="M43 9V165" stroke={ink} opacity={0.6} />
+      <Label x={26} y={17} text="y" />
+      <Label x={385} y={121} text="x" />
+      <path
+        d={'M43 ' + plotY(1) + 'L' + plotX(6.5) + ' ' + plotY(7.5)}
+        stroke={ink}
+        opacity={0.5}
+        strokeWidth={1.6}
+        strokeDasharray="5 5"
+      />
+      <path
+        d={'M43 ' + plotY(intercept) + 'L' + plotX(6.5) + ' ' + plotY(intercept + 6.5 * slope)}
+        stroke={trace}
+        strokeWidth={2.6}
+      />
+      <path d={'M' + px + ' ' + plotY(actual) + 'V' + py} stroke={hot} strokeWidth={2.6} />
+      {values.map((y, i) => (
+        <g key={i}>
+          <circle cx={plotX(i + 1)} cy={plotY(y)} r={4.5} fill={i === 5 ? hot : ink} />
+          {selected === i + 1 && (
+            <rect
+              x={px - 15}
+              y={169}
+              width={30}
+              height={26}
+              rx={7}
+              fill={hot}
+              fillOpacity={0.15}
+              stroke={hot}
+            />
+          )}
+          <Label x={plotX(i + 1)} y={187} text={i + 1} color={i + 1 === selected ? hot : ink} />
+        </g>
+      ))}
+      <circle cx={plotX(6)} cy={plotY(last)} r={10} fill={hot} fillOpacity={0.15} />
+      <path d={'M' + px + ' ' + (py - 7) + 'l7 7-7 7-7-7Z'} stroke={trace} strokeWidth={2.2} />
+      <Label x={359} y={plotY(last) + 5} text="A" color={hot} />
+    </>,
+    [
+      '相关系数 r ≈ ' + fmt(r, 3) + ' · ' + direction,
+      '斜率 b ≈ ' + fmt(slope, 3),
+      '截距 a ≈ ' + fmt(intercept, 3),
+      'x = ' + selected + '，预测 ŷ ≈ ' + fmt(predicted, 3),
+      '残差 e ≈ ' + actual + ' − ' + fmt(predicted, 3) + ' = ' + fmt(residual, 3),
+    ],
+  ]
+}
+
+function regressionSteps(last: number, selected: number) {
+  const { values, meanX, meanY, xx, yy, xy, slope, intercept, predicted, actual, residual, r } =
+    fit(last, selected)
+  return [
+    '按 x 从 1 到 6 配对，y 依次为 ' +
+      values.join('、') +
+      '。均值 x̄ = ' +
+      meanX +
+      '，ȳ ≈ ' +
+      fmt(meanY, 3) +
+      '。',
+    '每个坐标先减本列均值。离差平方和 Sxx = ' +
+      xx +
+      '，Syy ≈ ' +
+      fmt(yy, 3) +
+      '。逐对相乘再求和，Sxy = ' +
+      fmt(xy, 3) +
+      '。',
+    '相关系数 r = Sxy / √(Sxx × Syy) ≈ ' +
+      fmt(r, 3) +
+      '。相关不能证明因果，r 为 0 也不能排除非线性关系。',
+    '用 x 预测 y，斜率 b = Sxy / Sxx ≈ ' +
+      fmt(slope, 3) +
+      '。直线经过样本中心，截距 a = ȳ − b × x̄ ≈ ' +
+      fmt(intercept, 3) +
+      '。',
+    '代入 x = ' +
+      selected +
+      '，ŷ = a + bx ≈ ' +
+      fmt(predicted, 3) +
+      '。实际值 ' +
+      actual +
+      ' 减预测值，得残差 ' +
+      fmt(residual, 3) +
+      (Math.abs(residual) < 1e-10
+        ? '，点在线上。'
+        : residual > 0
+          ? '，点在线上方。'
+          : '，点在线下方。'),
+    '前五点都在虚线 y = x + 1 上。移动离群点会影响整条拟合直线。发现离群点应先检查数据来源，再决定如何处理。',
+  ]
+}
+
+const pct = (p: number) => fmt(p * 100, 2) + '%'
+
+// Let one branch have zero probability without ever dividing by it.
+// The within-bag rates describe the contents even if a bag is never drawn.
+function bagTree(a: number, blue: number) {
+  const pa = a / 100
+  const qa = blue / 100
+  const qb = 0.25
+  // Work in whole tickets so a tie like 53.125% always rounds to 53.13%.
+  const tickets = [a * blue, a * (100 - blue), (100 - a) * 25, (100 - a) * 75]
+  const leaves = tickets.map(n => n / 10000)
+  const hits = tickets[0] + tickets[2]
+  const posterior = hits === 0 ? null : Math.round((10000 * tickets[0]) / hits) / 10000
+  return { pa, qa, qb, leaves, total: hits / 10000, posterior }
+}
+
+function treePlot(a: number, blue: number): ReturnType<Experiment['plot']> {
+  const { pa, qa, qb, leaves, total, posterior } = bagTree(a, blue)
+  return [
+    <>
+      <Label x={42} y={22} text="选袋" />
+      <Label x={180} y={22} text="袋内比例" />
+      <Label x={343} y={22} text="路径概率" />
+      {[pa, 1 - pa].map((prob, i) => {
+        const y = 62 + i * 76
+        return (
+          <g key={i}>
+            <path
+              d={'M22 100L101 ' + y}
+              stroke={ink}
+              strokeWidth={1 + 3 * prob}
+              opacity={prob ? 0.6 : 0.16}
+            />
+            <Label x={50} y={i ? 146 : 61} text={pct(prob)} color={i ? ink : hot} />
+            <Label x={117} y={y + 5} text={i ? '乙' : '甲'} />
+          </g>
+        )
+      })}
+      {[qa, 1 - qa, qb, 1 - qb].map((prob, i) => {
+        const y = 43 + 38 * i
+        const tone = i % 2 ? ink : trace
+        return (
+          <g key={i}>
+            <path
+              d={'M132 ' + (i < 2 ? 62 : 138) + 'L214 ' + y}
+              stroke={tone}
+              strokeWidth={1 + 5 * leaves[i]}
+              opacity={leaves[i] ? 0.75 : 0.2}
+            />
+            <Label
+              x={222}
+              y={y + 5}
+              anchor="start"
+              text={(i % 2 ? '白 ' : '蓝 ') + pct(prob)}
+              color={tone}
+            />
+            <rect
+              x={302}
+              y={y - 13}
+              width={81}
+              height={27}
+              rx={6}
+              fill={tone}
+              fillOpacity={i % 2 ? 0.04 : 0.13}
+            />
+            <Label x={343} y={y + 5} text={pct(leaves[i])} color={tone} />
+          </g>
+        )
+      })}
+      <Dot x={22} y={100} />
+      <path d="M24 183H126" stroke={ink} strokeWidth={3} opacity={0.2} />
+      <Dot x={24 + 1.02 * a} y={183} />
+      <Label x={142} y={187} anchor="start" text="沿一条路径乘，两条蓝球路径加" />
+    </>,
+    [
+      '甲袋且蓝 ' + pct(leaves[0]),
+      '乙袋且蓝 ' + pct(leaves[2]),
+      'P(蓝) = ' + pct(total),
+      posterior === null ? '没有蓝球结果，P(甲 | 蓝) 无定义' : 'P(甲 | 蓝) ≈ ' + pct(posterior),
+    ],
+  ]
+}
+
+function treeSteps(a: number, blue: number) {
+  const { pa, qa, qb, total, posterior, leaves } = bagTree(a, blue)
+  return [
+    '先选袋再摸球。甲袋蓝球占 ' +
+      pct(qa) +
+      '，乙袋蓝球占 ' +
+      pct(qb) +
+      '。这两个比例只描述各自袋内的组成。',
+    '沿树枝相乘，甲袋且蓝为 ' +
+      pct(pa) +
+      ' × ' +
+      pct(qa) +
+      ' = ' +
+      pct(leaves[0]) +
+      '，乙袋且蓝为 ' +
+      pct(1 - pa) +
+      ' × ' +
+      pct(qb) +
+      ' = ' +
+      pct(leaves[2]) +
+      '。',
+    '两条蓝球路径互斥，P(蓝) = ' +
+      pct(leaves[0]) +
+      ' + ' +
+      pct(leaves[2]) +
+      ' = ' +
+      pct(total) +
+      '。选袋机会不等时，要用各自权重。',
+    posterior === null
+      ? '摸到蓝球的概率为零，不能把零作分母。此时无法定义已知蓝球来自甲袋的条件概率。'
+      : '已知摸到蓝球，只保留两条蓝球路径。P(甲 | 蓝) = ' +
+        pct(leaves[0]) +
+        ' ÷ ' +
+        pct(total) +
+        ' ≈ ' +
+        pct(posterior) +
+        '。竖线右边的条件决定分母。',
+  ]
+}
+
 export const sampling = {
+  regression: {
+    title: '一个离群点能改变整条回归线吗？',
+    prompt:
+      '上下拖动橙点 A。虚线只用前五点，实线用全部六点。把 A 的高度从 7 调到 0，再调到 −4，观察 r。选一个 x，菱形标出预测值，残差是实际值减预测值。相关不代表因果。',
+    dial: { label: '点 A 的高度', min: -4, max: 9, step: 0.5, start: 2 },
+    second: { label: '查看残差的 x', min: 1, max: 6, step: 1, start: 6 },
+    drag: {
+      axis: 'y',
+      value: (_, y) => (117 - y) / 10,
+      second: { hit: (_, y) => y >= 168, value: x => (x - 43) / 49 },
+    },
+    plot: regressionPlot,
+    steps: regressionSteps,
+  },
+  eventTree: {
+    title: '摸到了蓝球，它来自甲袋的概率是多少？',
+    prompt:
+      '先选甲袋或乙袋，再从袋中随机摸一球。乙袋的蓝球占 25%。拖动底部橙点改变选甲袋的概率，比较甲袋里蓝球的比例和摸到蓝球后来自甲袋的概率。',
+    dial: { label: '选甲袋的概率', min: 0, max: 100, step: 5, start: 25, unit: '%' },
+    second: { label: '甲袋蓝球占比', min: 0, max: 100, step: 5, start: 75, unit: '%' },
+    drag: { axis: 'x', value: x => (x - 24) / 1.02 },
+    plot: treePlot,
+    steps: treeSteps,
+  },
   histogram: {
     title: '等高的柱子，人数一样吗？',
     prompt:

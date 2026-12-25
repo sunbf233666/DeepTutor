@@ -23,6 +23,70 @@ function change(label: string, value: number) {
   })
 }
 
+it('keeps categorical data available and changes the selected residual separately from the outlier', () => {
+  const cancel = vi.fn()
+  vi.stubGlobal('cancelAnimationFrame', cancel)
+  vi.stubGlobal('requestAnimationFrame', () => 7)
+  const { rerender } = render(<TopicLab topic="列联表" lab="conditional" />)
+  expect(screen.getByLabelText('甲组达标')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+  fireEvent.click(screen.getByRole('button', { name: '散点与回归' }))
+  expect(cancel).toHaveBeenCalledWith(7)
+  expect(screen.getByRole('button', { name: '散点与回归' })).toHaveAttribute('aria-pressed', 'true')
+  const svg = screen.getByRole('img')
+  vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 30, 200, 100))
+  Object.defineProperty(svg, 'setPointerCapture', { value: vi.fn() })
+  const pointer = { pointerId: 9, isPrimary: true, button: 0 }
+  fireEvent.pointerDown(svg, { ...pointer, clientX: 188, clientY: 53.5 })
+  fireEvent.pointerUp(svg, pointer)
+  expect(screen.getByLabelText('点 A 的高度')).toHaveValue('7')
+  expect(svg).toHaveAccessibleName(/相关系数 r ≈ 1 · 正相关/)
+  fireEvent.pointerDown(svg, { ...pointer, clientX: 90.5, clientY: 121 })
+  fireEvent.pointerMove(svg, { ...pointer, clientX: 115, clientY: 50 })
+  fireEvent.pointerUp(svg, pointer)
+  expect(screen.getByLabelText('查看残差的 x')).toHaveValue('3')
+  expect(screen.getByLabelText('点 A 的高度')).toHaveValue('7')
+  expect(screen.getByText('残差 e ≈ 4 − 4 = 0')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('跟着当前数值算一遍'))
+  change('点 A 的高度', 0)
+  expect(screen.getByText(/x̄ = 3.5，ȳ ≈ 3.333/)).toBeVisible()
+  expect(screen.getByText('残差 e ≈ 4 − 3.333 = 0.667')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  expect(screen.getByLabelText('查看残差的 x')).toHaveValue('6')
+  expect(screen.getByLabelText('点 A 的高度')).toHaveValue('2')
+  fireEvent.click(screen.getByRole('button', { name: '分类数据' }))
+  change('甲组达标', 25)
+  expect(screen.getByText('χ² ≈ 0')).toBeInTheDocument()
+  rerender(<TopicLab topic="独立性检验" lab="conditional" />)
+  expect(screen.queryByText('散点与回归')).toBeNull()
+  expect(screen.getByLabelText('甲组达标')).toHaveValue('35')
+})
+
+it.each(['全概率公式', '条件概率'])('supports impossible observations in the %s tree', topic => {
+  render(<TopicLab topic={topic} lab="conditional" />)
+  fireEvent.click(screen.getByRole('button', { name: '概率树' }))
+  expect(screen.getByText('P(蓝) = 37.5%')).toBeInTheDocument()
+  expect(screen.getByText('P(甲 | 蓝) ≈ 50%')).toBeInTheDocument()
+  change('选甲袋的概率', 100)
+  change('甲袋蓝球占比', 0)
+  expect(screen.getByText('没有蓝球结果，P(甲 | 蓝) 无定义')).toBeInTheDocument()
+  change('选甲袋的概率', 0)
+  expect(screen.getByText('P(甲 | 蓝) ≈ 0%')).toBeInTheDocument()
+})
+
+it.each([
+  ['函数单调性', 'quadratic'],
+  ['指数运算', 'exponential'],
+])('opens power comparisons from %s', (topic, lab) => {
+  render(<TopicLab topic={topic} lab={lab} />)
+  fireEvent.click(screen.getByRole('button', { name: '幂函数比较' }))
+  expect(screen.getByText('x² < √x < 1 < 1/x')).toBeInTheDocument()
+  change('正底数 x', 1)
+  expect(screen.getByText('x² = √x = 1/x = 1')).toBeInTheDocument()
+  change('正底数 x', 2)
+  expect(screen.getByText('1/x < 1 < √x < x²')).toBeInTheDocument()
+})
+
 it('keeps the two focal lengths adding to 10 and resets focus parameters', () => {
   render(<TopicLab topic="椭圆标准方程" lab="ellipse" />)
   expect(screen.getByText('e = 0.6')).toBeInTheDocument()
